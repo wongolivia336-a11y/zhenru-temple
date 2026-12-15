@@ -70,7 +70,7 @@
 - 上海市文旅推广网称光绪年间重修时由单檐改为双檐，并称主体结构未变。
 - 2024年澎湃号研究文章依据旧照片，提出大殿曾呈五间重檐形态，并讨论清代下檐的加建。
 
-两者对“主体结构是否变化、开间是否由三间扩为五间”的描述存在差异。当前模型在光绪阶段以半透明外扩柱列和较宽下层檐顶呈现“五间重檐说”，这是基于研究文章的形态推演，不代表已经取得清代测绘图，也不将推演尺寸当作史实。应优先寻找旧照片原件、清末图档与1963—64年修缮档案进一步核验。
+两者对“主体结构是否变化、开间是否由三间扩为五间”的描述存在差异。当前模型在光绪阶段以外扩柱列和较宽下层檐顶呈现“五间重檐说”，这是基于研究文章的形态推演，不代表已经取得清代测绘图，也不将推演尺寸当作史实。应优先寻找旧照片原件、清末图档与1963—64年修缮档案进一步核验。
 
 ## 本次交互模型的证据分层
 
@@ -166,3 +166,12 @@
 4. 现状同机位定点摄影、实测控制点与模型相机校准；只有这些到位后才适合做滑杆叠图及几何误差分析。
 
 解释方法参考 [The London Charter for the Computer-based Visualisation of Cultural Heritage](https://www.london-charter.org/documentation.html) 与 [ICOMOS Charter for the Interpretation and Presentation of Cultural Heritage Sites](https://www.icomos.org/images/DOCUMENTS/Charters/interpretation_e_1.pdf)：区分来源、过程、解释及公众参与；**这些是本项目采用的原则，不代表已获机构认证**。
+
+## 观览版的证据边界
+
+[普陀区公开报道及现场图片](https://www.shpt.gov.cn/tupianxinwen/20250416/958655.html)用于观察正脊端部、檐口、前立面明间与次间的明暗关系。项目提供的屋檐和灯具照片用于观察材料。部分图片的具体殿宇归属尚待核实。
+
+- 相片可见的轮廓启发了弧形脊端、瓦当、直棂和深色木构。瓦件断面、窗板切分、木纹和匾额笔迹均为图示。
+- 灯具、匾额只在现状展示。供台和灯具的数量、尺度与位置未经实测。早期立面沿用同一研究基底，不能据此判断元代门窗原貌。
+- 银杏的位置和分枝为场景安排。纸边墨色是界面装饰，不表示普陀地形。地面、照明与合成风声也不构成历史环境证据。
+- 首屏题字使用 [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 字体子集，附 [SIL Open Font License](./assets/fonts/MaShanZheng-OFL.txt)。

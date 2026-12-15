@@ -1,3 +1,4 @@
+import { ageSurfaces, addPaving, drawInkWash, batchJoinery, plaqueMaterial } from "./reconstruction/surfaces.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
@@ -10,26 +11,31 @@ import { createVisitCourtyard } from "./reconstruction/visit-courtyard.js";
 import { createVisitorFigures } from "./reconstruction/visitor-figures.js";
 import { sanitizeExplosion, sanitizeFocus, explosionWeights } from "./reconstruction/ginkgo-phases.mjs";
 
-const CAMERA_HOME = new THREE.Vector3(19, 13.5, 22);
-const TARGET_HOME = new THREE.Vector3(0, 4.6, 0);
+const CAMERA_HOME = new THREE.Vector3(11.4, 10.33, 29);
+const TARGET_HOME = new THREE.Vector3(0, 4.87, 0);
 const POST_X = [-6.7, -3.05, 3.05, 6.7];
 const POST_Z = [-6.5, -3.9, 1.2, 6.5];
 
 export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZone }) {
   const scene = new THREE.Scene();
-  // Overcast archive-view light, not a claimed reconstruction of historical weather.
-  scene.background = new THREE.Color("#fafbfa");
+  // Transparent sky lets the outer paper field meet the shaded stone court.
   scene.fog = new THREE.Fog("#fafbfa", 52, 104);
 
   const camera = new THREE.PerspectiveCamera(37, 1, 0.1, 120);
   camera.position.copy(CAMERA_HOME);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.01;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.autoUpdate = false;
+  let dirty = true;
+  function invalidate(shadows = false) {
+    dirty = true;
+    if (shadows === true) renderer.shadowMap.needsUpdate = true;
+  }
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(TARGET_HOME);
@@ -38,7 +44,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   controls.enablePan = true;
   controls.enableZoom = true;
   controls.minDistance = 0.75;
-  controls.maxDistance = 42;
+  controls.maxDistance = 88;
   controls.minPolarAngle = 0.08;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.rotateSpeed = 0.68;
@@ -47,10 +53,11 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   controls.update();
   const cancelCameraTween = () => { cameraTween = null; cameraTouched = true; };
   controls.addEventListener("start", cancelCameraTween);
+  controls.addEventListener("change", invalidate);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8e89, 1.42));
-  const keyLight = new THREE.DirectionalLight(0xfffdf8, 1.86);
-  keyLight.position.set(-13, 22, 15);
+  scene.add(new THREE.HemisphereLight(0xf8f9ff, 0xb4ada4, 1.38));
+  const keyLight = new THREE.DirectionalLight(0xfff3dc, 2.37);
+  keyLight.position.set(-15, 20, 10);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.left = -22;
@@ -59,27 +66,31 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   keyLight.shadow.camera.bottom = -22;
   keyLight.shadow.bias = -0.00028;
   keyLight.shadow.normalBias = 0.035;
+  keyLight.shadow.radius = 5;
   scene.add(keyLight);
-  const fillLight = new THREE.DirectionalLight(0xe0e5e5, 0.88);
+  const fillLight = new THREE.DirectionalLight(0xdbebff, .84);
   fillLight.position.set(12, 10, -15);
   scene.add(fillLight);
-  const warmInterior = new THREE.PointLight(0xe4cdb2, 2.85, 17, 1.8);
-  warmInterior.position.set(0, 4.2, -0.8);
+  const warmInterior = new THREE.PointLight(0xffb25e, 38, 9.2, 1.7);
+  warmInterior.position.set(0, 3.22, -1.3);
   scene.add(warmInterior);
+  const bounce = new THREE.DirectionalLight(0xffe1bf, .37);
+  bounce.position.set(-3, 1, 10);
+  scene.add(bounce);
 
   const mats = {
-    stone: new THREE.MeshStandardMaterial({ color: 0xa1a6a1, roughness: 0.94 }),
-    stoneLight: new THREE.MeshStandardMaterial({ color: 0xe1e4df, roughness: 0.94 }),
-    stoneDark: new THREE.MeshStandardMaterial({ color: 0x777e7b, roughness: 0.96 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x4b382e, roughness: 0.9 }),
-    woodLight: new THREE.MeshStandardMaterial({ color: 0x8c6d4f, roughness: 0.88 }),
-    woodDark: new THREE.MeshStandardMaterial({ color: 0x342922, roughness: 0.94 }),
-    woodEdge: new THREE.MeshStandardMaterial({ color: 0x92745b, roughness: 0.88 }),
-    wall: new THREE.MeshStandardMaterial({ color: 0xe5e7e3, roughness: 0.97 }),
-    wallShadow: new THREE.MeshStandardMaterial({ color: 0x9ea5a2, roughness: 0.96 }),
-    roof: new THREE.MeshStandardMaterial({ color: 0x697276, roughness: 0.96, side: THREE.DoubleSide }),
-    roofSide: new THREE.MeshStandardMaterial({ color: 0x576266, roughness: 0.97, side: THREE.DoubleSide }),
-    roofSun: new THREE.MeshStandardMaterial({ color: 0x7b8386, roughness: 0.95, side: THREE.DoubleSide }),
+    stone: new THREE.MeshStandardMaterial({ color: 0xb7b3aa, roughness: 0.94 }),
+    stoneLight: new THREE.MeshStandardMaterial({ color: 0xc4bfb3, roughness: 0.94 }),
+    stoneDark: new THREE.MeshStandardMaterial({ color: 0x6b655c, roughness: 0.96 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x674a39, roughness: 0.9 }),
+    woodLight: new THREE.MeshStandardMaterial({ color: 0x7f583f, roughness: 0.88 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x493326, roughness: 0.94 }),
+    woodEdge: new THREE.MeshStandardMaterial({ color: 0x916244, roughness: 0.88 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0xf9f5eb, roughness: 0.97 }),
+    wallShadow: new THREE.MeshStandardMaterial({ color: 0x918474, roughness: 0.96 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0x505256, roughness: 0.96, side: THREE.DoubleSide }),
+    roofSide: new THREE.MeshStandardMaterial({ color: 0x6c7175, roughness: 0.97, side: THREE.DoubleSide }),
+    roofSun: new THREE.MeshStandardMaterial({ color: 0x888b8b, roughness: 0.95, side: THREE.DoubleSide }),
     roofTile: new THREE.LineBasicMaterial({ color: 0xa7b0b1, transparent: true, opacity: 0.4 }),
     roofRib: new THREE.LineBasicMaterial({ color: 0x465256, transparent: true, opacity: 0.57 }),
     brass: new THREE.MeshStandardMaterial({ color: 0x94785e, roughness: 0.9, metalness: 0.04 }),
@@ -87,12 +98,9 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     glass: new THREE.MeshStandardMaterial({ color: 0x35342e, roughness: 0.52, metalness: 0.02 })
   };
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), mats.ground);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.035;
-  floor.receiveShadow = true;
-  scene.add(floor);
-  addCourtyardLines(scene);
+  drawInkWash(frame.querySelector(".site-ink-wash"));
+  ageSurfaces(mats);
+  addPaving(scene);
   const ginkgo = createGinkgoStudy(scene, {
     compact: window.innerWidth <= 720 || (navigator.deviceMemory && navigator.deviceMemory <= 4)
   });
@@ -164,12 +172,18 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   buildInteriorHint(hall, mats);
   buildQingExtension(qingExtensionGroup, mats);
 
+  const fittings = buildContemporaryDetails(hall, mats);
+  batchJoinery(frameGroup, [ceilingRafterStudy,roofFrameStudy]);
+  for (const group of [baseGroup,columnGroup,roofFrameStudy,ceilingRafterStudy,mainRoofSkin,
+    extraRoofSkin,qingExtensionGroup,fittings,hall.getObjectByName("interior-altar-and-scale-study")])
+    batchJoinery(group);
+
   const pinAnchors = {
-    roof: new THREE.Vector3(7.55, 7.15, 7.35),
-    frame: new THREE.Vector3(5.9, 6.25, 6.42),
+    roof: new THREE.Vector3(0, 9.45, 3.3),
+    frame: new THREE.Vector3(-4.6, 5.89, 6.42),
     dougong: new THREE.Vector3(6.7, 6.3, 6.5),
-    door: new THREE.Vector3(0, 3.25, 6.5),
-    columns: new THREE.Vector3(3.05, 3.15, 1.2),
+    door: new THREE.Vector3(-2.2, 3.25, 6.5),
+    columns: new THREE.Vector3(3.05, 3.15, 6.5),
     base: new THREE.Vector3(6.45, 0.64, 7.1)
   };
   const moving = new Set();
@@ -177,7 +191,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   const listenerOptions = { signal: listenerController.signal };
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const interactiveGroups = [baseGroup, frameGroup, columnGroup, roofGroup, extraRoofGroup, qingExtensionGroup];
+  const interactiveGroups = [fittings,baseGroup, frameGroup, columnGroup, roofGroup, extraRoofGroup, qingExtensionGroup];
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let activeView = "outside";
   const isCourtyardWalk = () => activeView === "walk" || activeView === "threshold";
@@ -187,7 +201,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   let lookDrag = null;
   let lastVisitZone = "";
   const visitColor = new THREE.Color("#e9ecea");
-  const archiveColor = new THREE.Color("#fafbfa");
+  const archiveColor = new THREE.Color("#f9f8f4");
   let exploded = false;
   let explosionTarget = 0;
   let explosionAmount = 0;
@@ -198,7 +212,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   let cutaway = false;
   let currentStage = 0;
   let qingOpacity = 0;
-  const fadeMaterialCache = new WeakMap();
+  const fadeMaterialCache = new Map();
   let cameraTween = null;
   let cameraTouched = false;
   let disposed = false;
@@ -207,29 +221,20 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   let lastTime = performance.now();
 
   function responsiveHomeFov() {
-    const aspect = frame.clientWidth / Math.max(frame.clientHeight, 1);
-    const progress = THREE.MathUtils.smoothstep(aspect, 0.5, 1.25);
-    return THREE.MathUtils.lerp(52, 37, progress);
+    return THREE.MathUtils.lerp(49, 26, THREE.MathUtils.smoothstep(camera.aspect, .65, 1.7));
   }
 
   function responsiveHomePosition() {
-    const aspect = frame.clientWidth / Math.max(frame.clientHeight, 1);
-    const fov = responsiveHomeFov();
     const offset = CAMERA_HOME.clone().sub(TARGET_HOME);
-    const horizontalDistance = Math.hypot(offset.x, offset.z);
-    const projectedHalfWidth = (17.25 / 2) * Math.abs(offset.z / horizontalDistance)
-      + (16.8 / 2) * Math.abs(offset.x / horizontalDistance);
-    const horizontalHalfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect);
-    const requiredDistance = projectedHalfWidth / Math.tan(horizontalHalfFov) * 1.12;
-    const distanceScale = Math.max(1, requiredDistance / offset.length());
-    return TARGET_HOME.clone().add(offset.multiplyScalar(distanceScale));
+    const narrow = window.innerWidth <= 700 || (window.innerWidth <= 820 && window.innerHeight >= 740);
+    const half = Math.max(9.7, (narrow ? 14.2 : 18.25) / camera.aspect) * (1 + qingOpacity*.19);
+    return TARGET_HOME.clone().add(offset.setLength(half / Math.tan(THREE.MathUtils.degToRad(responsiveHomeFov()/2))));
   }
 
   function responsiveTopPosition() {
-    const aspect = frame.clientWidth / Math.max(frame.clientHeight, 1);
-    const halfSpan = 9.35;
-    const distance = halfSpan / (Math.tan(THREE.MathUtils.degToRad(52 / 2)) * Math.max(aspect, 0.55));
-    return new THREE.Vector3(0.2, Math.max(20, distance), 0.4);
+    const distance = 9 + Math.max(11.4,(11.5 + qingOpacity*2.7) / camera.aspect) /
+      Math.tan(THREE.MathUtils.degToRad(26));
+    return new THREE.Vector3(0, distance, 0.64);
   }
 
   function setGroupOpacity(root, opacity) {
@@ -267,10 +272,21 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     else if (currentStage <= 2) qingOpacity = 2 - currentStage;
     else qingOpacity = 0;
     qingOpacity = THREE.MathUtils.clamp(qingOpacity, 0, 1);
+    if (activeView === "outside" && !cameraTouched) {
+      const destination=responsiveHomePosition();
+      if (cameraTween) cameraTween.toPosition.copy(destination);
+      else camera.position.copy(destination);
+      zoomReferenceDistance=destination.distanceTo(TARGET_HOME);
+    }
+    if (activeView==="top" && !cameraTouched) {
+      if(cameraTween) cameraTween.toPosition.copy(responsiveTopPosition());
+      else camera.position.copy(responsiveTopPosition());
+    }
     extraRoofGroup.visible = qingOpacity > 0.005;
     extraRoofGroup.position.y = 1.08 * (1 - qingOpacity) + explosionAmount * 0.78;
-    extraRoofGroup.scale.x = 1 + qingOpacity * 0.15;
-    roofGroup.scale.x = 1;
+    fittings.visible = currentStage >= 2.5;
+    warmInterior.intensity = fittings.visible ? 38 : 7;
+    invalidate(true);
     qingExtensionGroup.visible = qingOpacity > 0.005;
     setGroupOpacity(extraRoofGroup, qingOpacity);
     setGroupOpacity(qingExtensionGroup, qingOpacity);
@@ -287,11 +303,20 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       fromTarget: controls.target.clone(),
       toTarget: target.clone()
     };
+    const interior = v => v === "inside" || v === "interior-walk";
+    if (interior(nextView) !== interior(activeView) && !reducedMotionQuery.matches) {
+      const threshold = new THREE.Vector3(0, 2.32, 8.95);
+      // Enter along the centre bay after arriving in front of the doors.
+      cameraTween.via = threshold;
+      cameraTween.doorTime = interior(nextView) ? .73 : .27;
+      cameraTween.duration = 1280;
+    }
     activeView = nextView;
     controls.enabled = !isWalkView();
     visitCourtyard.setVisible(isCourtyardWalk());
-    scene.background.copy(isWalkView() ? visitColor : archiveColor);
-    scene.fog.color.copy(scene.background);
+    scene.background = isWalkView() ? visitColor : null;
+    scene.fog.color.copy(scene.background || archiveColor);
+    invalidate(true);
     scene.fog.near = isWalkView() ? 28 : 52;
     scene.fog.far = isWalkView() ? 71 : 104;
     if (isWalkView()) {
@@ -308,20 +333,13 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     const zoomOutput = document.querySelector("#zoomValue");
     if (zoomOutput) zoomOutput.textContent = "100%";
     ceilingRafterStudy.visible = frameMode || exploded || activeView === "inside";
-    camera.fov = nextView === "top" ? 52 : nextView === "courtyard" ? 46 : isWalkView() ? 67 : nextView === "outside" ? responsiveHomeFov() : 37;
-    camera.updateProjectionMatrix();
-    if (nextView === "top") {
-      camera.up.set(0, 0, -1);
-      controls.maxPolarAngle = Math.PI;
-      controls.minPolarAngle = 0.04;
-    } else {
-      camera.up.set(0, 1, 0);
-      controls.maxPolarAngle = nextView === "inside" ? Math.PI * 0.88 : Math.PI * 0.495;
-      controls.minPolarAngle = 0.08;
-    }
-    controls.minDistance = nextView === "inside" ? 0.7 : 0.75;
-    controls.maxDistance = nextView === "inside" ? 8.5 : nextView === "eave" ? 17 : 42;
-    if (!isWalkView()) controls.update();
+    cameraTween.fromFov = camera.fov;
+    cameraTween.toFov = viewFov(nextView);
+    controls.maxPolarAngle = nextView === "inside" ? Math.PI * 0.88 : Math.PI * .495;
+    controls.minPolarAngle = .02;
+    controls.minDistance = .75;
+    controls.maxDistance = nextView === "inside" ? 8 : nextView === "eave" ? 17 : 88;
+    frame.dataset.view = nextView;
     document.getElementById("walkPad").classList.toggle("is-visible", nextView === "inside" || isWalkView());
     document.getElementById("exploreHint").textContent = isWalkView()
       ? "拖动转头 · WASD 走动 · 移动端使用方向按键"
@@ -329,15 +347,23 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       : nextView === "eave" ? "檐下近观 · 拖动查看瓦当与补间斗栱" : "拖动环绕 · 滚轮缩放 · 右键平移";
   }
 
+  function viewFov(view) {
+    if (view === "outside") return responsiveHomeFov();
+    if (view === "top") return 52;
+    if (view === "courtyard") return 46;
+    if (view === "inside" || isWalkView()) return 67;
+    return 37;
+  }
+
   function setView(view) {
     cameraTouched = false;
     if (view !== "inside") moving.clear();
     if (view === "inside") {
-      moveCamera(new THREE.Vector3(0, 2.05, 4.2), new THREE.Vector3(0, 2.5, -2.4), "inside");
+      moveCamera(new THREE.Vector3(0, 2.29, 5.45), new THREE.Vector3(0, 3.41, -1.4), "inside");
     } else if (view === "interior-walk") {
       // Inside is first-person too. The altar is a geometric placeholder;
       // no unverified Buddha iconography is modeled.
-      moveCamera(new THREE.Vector3(0, 1.72, 4.5), new THREE.Vector3(0, 2.55, -2.6), "interior-walk");
+      moveCamera(new THREE.Vector3(0, 2.29, 4.5), new THREE.Vector3(0, 3.12, -2.6), "interior-walk");
     } else if (view === "walk") {
       // Human-height first-person visit from an illustrative open courtyard.
       moveCamera(new THREE.Vector3(0, 1.72, 24), new THREE.Vector3(0, 3.25, 6), "walk");
@@ -347,13 +373,13 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     } else if (view === "courtyard") {
       // Separate contemplative sightline for mobile users whose default tight
       // framing crops the ginkgo. The planted x/z remains a declared study.
-      moveCamera(new THREE.Vector3(27.2, 11.5, 14.5),
-        new THREE.Vector3(12.9, 6.2, -6.2), "courtyard");
+      moveCamera(new THREE.Vector3(26.2, 9.7, 10.5),
+        new THREE.Vector3(10.0, 6.03, -8), "courtyard");
     } else if (view === "eave") {
       // Close-up based on the main front eave + real model bracket stations.
       // No generic dolly zoom overlaid onto a photo plane.
-      moveCamera(new THREE.Vector3(5.6, 5.75, 11.7),
-        new THREE.Vector3(1.2, 6.45, 6.65), "eave");
+      moveCamera(new THREE.Vector3(4.9, 4.4, 11.45),
+        new THREE.Vector3(1.15, 6.04, 6.63), "eave");
     } else if (view === "top") {
       moveCamera(responsiveTopPosition(), new THREE.Vector3(0, 0.7, 0), "top");
     } else {
@@ -361,10 +387,12 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     }
     document.querySelectorAll(".view-button[data-view]").forEach((button) => {
       button.classList.toggle("is-selected", button.dataset.view === view);
+      button.setAttribute("aria-pressed", String(button.dataset.view === view));
     });
   }
 
   function setExplosion(value) {
+    invalidate(true);
     explosionTarget = sanitizeExplosion(value);
     exploded = explosionTarget > 0.003;
     roofFrameStudy.visible = exploded || frameMode;
@@ -379,6 +407,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   }
 
   function setExplosionFocus(value) {
+    invalidate(true);
     explosionFocus = sanitizeFocus(value);
     return explosionFocus;
   }
@@ -391,16 +420,18 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       controls.minDistance + 0.08, controls.maxDistance - 0.08);
     cameraTween = null;
     cameraTouched = true;
+    invalidate();
     const direction = camera.position.clone().sub(controls.target).normalize();
     camera.position.copy(controls.target).addScaledVector(direction, radius);
     controls.update();
     return zoomPercent;
   }
 
-  function setSeason(value) { return ginkgo.setSeason(value); }
-  function setTreeVisible(value) { return ginkgo.setEnabled(value); }
+  function setSeason(value) { invalidate(); return ginkgo.setSeason(value); }
+  function setTreeVisible(value) { invalidate(true); return ginkgo.setEnabled(value); }
 
   function toggleFrame(force) {
+    invalidate(true);
     frameMode = typeof force === "boolean" ? force : !frameMode;
     roofFrameStudy.visible = frameMode || exploded;
     ceilingRafterStudy.visible = frameMode || exploded || activeView === "inside";
@@ -410,6 +441,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   }
 
   function toggleCutaway(force) {
+    invalidate(true);
     cutaway = typeof force === "boolean" ? force : !cutaway;
     // Render actual WebGL section, not a screen-space screenshot.
     renderer.clippingPlanes = cutaway ? [new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0)] : [];
@@ -434,8 +466,10 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   async function exportGLB() {
     const exportRoot = hall.clone(true);
     exportRoot.traverse((node) => {
+      // Skip drafting lines and keep the physical wood panels.
+      if(node.isLine) node.visible=false;
       if (node.userData.isRoofSkin || ["roof-framing-axis-study","upper-interior-rafter-study"].includes(node.name)) node.visible = true;
-      if (["single-eave-roof", "Qing-period-added-eave-study", "timber-frame", "sixteen-column-grid", "Qing-period-five-bay-outline-study"].includes(node.name)) node.position.y = 0;
+      if (["present-hall-fittings","single-eave-roof", "Qing-period-added-eave-study", "timber-frame", "sixteen-column-grid", "Qing-period-five-bay-outline-study"].includes(node.name)) node.position.y = 0;
     });
     const exportScene = new THREE.Scene();
     exportScene.add(exportRoot);
@@ -444,13 +478,18 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   }
 
   function selectAt(event) {
+    if (isWalkView()) return;
     const bounds = canvas.getBoundingClientRect();
     pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
     pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(interactiveGroups, true);
-    if (!hits.length) return;
-    let node = hits[0].object;
+    const hit=hits.find(({object,point})=>{
+      for(let p=object;p;p=p.parent) if(!p.visible) return false;
+      return !cutaway || point.x<=0;
+    });
+    if(!hit) return;
+    let node = hit.object;
     while (node && !node.userData.part) node = node.parent;
     if (node && node.userData.part) onPart(node.userData.part);
   }
@@ -512,6 +551,8 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   function initialWalkStep(key) {
     if(!isWalkView()) return;
     if(cameraTween) {
+      camera.fov=cameraTween.toFov;
+      camera.updateProjectionMatrix();
       camera.position.copy(cameraTween.toPosition);
       controls.target.copy(cameraTween.toTarget);
       cameraTween=null;
@@ -525,7 +566,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       let x=THREE.MathUtils.clamp(camera.position.x+dx,-5.75,5.75);
       let z=THREE.MathUtils.clamp(camera.position.z+dz,-5.75,5.75);
       const blocked=(px,pz)=>POST_X.some(cx=>POST_Z.some(cz=>Math.hypot(px-cx,pz-cz)<.52))
-        || (pz < -3.05 && Math.abs(px)<1.68);
+        || (pz < -3.05 && Math.abs(px)<2.28);
       if(blocked(x,z)) {if(!blocked(x,camera.position.z))z=camera.position.z;
         else if(!blocked(camera.position.x,z))x=camera.position.x;
         else {x=camera.position.x;z=camera.position.z;}}
@@ -537,6 +578,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
   }
   function onKeyDown(event) {
     const key = event.key.toLowerCase();
+    if(event.target === canvas && (key.startsWith("arrow") || ["+","-","="].includes(key))) cameraTouched=true;
     const editing = event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName);
     if (editing) return;
     if (key === "escape") {
@@ -565,7 +607,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       if (key === "arrowdown") { event.preventDefault(); rotateCameraBy(0, 0.07); }
       if (key === "+" || key === "=") { event.preventDefault(); camera.position.sub(controls.target).multiplyScalar(0.9).add(controls.target); controls.update(); }
       if (key === "-" || key === "_") { event.preventDefault(); camera.position.sub(controls.target).multiplyScalar(1.1).add(controls.target); controls.update(); }
-      if (key === "home") { event.preventDefault(); resetView(); }
+      if (key === "home" && !isWalkView()) { event.preventDefault(); document.getElementById("resetView").click(); }
     }
   }
   function onKeyUp(event) { moving.delete(event.key.toLowerCase()); }
@@ -608,25 +650,38 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       cancelAnimationFrame(raf);
       raf = 0;
     } else if (!disposed && !raf) {
+      invalidate();
       lastTime = performance.now();
       raf = requestAnimationFrame(animate);
     }
   };
   document.addEventListener("visibilitychange", onVisibilityChange, listenerOptions);
 
-  const resizeObserver = new ResizeObserver(resize);
-  resizeObserver.observe(frame);
+  // Updating canvas.width clears the drawing buffer. Resize it in the same
+  // frame as render(), never in the observer callback between frames.
+  let pendingResize = true;
+  const resizeObserver = new ResizeObserver(() => {
+    const ratio = renderer.getPixelRatio();
+    if (canvas.width === Math.floor(canvas.clientWidth*ratio) && canvas.height === Math.floor(canvas.clientHeight*ratio)) return;
+    pendingResize = true;
+    invalidate();
+  });
+  resizeObserver.observe(canvas);
+  canvas.addEventListener("webglcontextrestored", () => {
+    pendingResize = true;
+    invalidate(true);
+  }, listenerOptions);
   function resize() {
-    const width = Math.max(1, frame.clientWidth);
-    const height = Math.max(1, frame.clientHeight);
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
     camera.aspect = width / height;
-    if (activeView === "outside") camera.fov = responsiveHomeFov();
-    else if (activeView === "top") camera.fov = 52;
-    else if (activeView === "courtyard") camera.fov = 46;
-    else if (isWalkView()) camera.fov = 67;
-    else camera.fov = 37;
+    invalidate(true);
+    if(cameraTween) cameraTween.toFov = viewFov(activeView);
+    else camera.fov = viewFov(activeView);
     camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
+    const ratio = renderer.getPixelRatio();
+    if (canvas.width !== Math.floor(width*ratio) || canvas.height !== Math.floor(height*ratio))
+      renderer.setSize(width, height, false);
     if (activeView === "outside" && !cameraTouched) {
       const homePosition = responsiveHomePosition();
       const homeTarget = TARGET_HOME.clone();
@@ -651,11 +706,11 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       }
     }
   }
-  resize();
 
   function updatePins() {
-    const rect = frame.getBoundingClientRect();
-    const bounds = { left: 16, right: rect.width - 16, top: 100, bottom: rect.height - 114 };
+    if (!frame.classList.contains("show-pins")) return;
+    const rect = canvas.getBoundingClientRect();
+    const bounds = { left: 16, right: rect.width - 16, top: 22, bottom: rect.height - 52 };
     const obstacles = [...document.querySelectorAll(".hero-copy, .viewer-topline, .view-tools, .viewer-bottom, .component-inspector, .walk-pad")]
       .filter((element) => getComputedStyle(element).display !== "none" && getComputedStyle(element).visibility !== "hidden")
       .map((element) => {
@@ -664,7 +719,8 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       });
     const candidates = [];
     for (const [part, element] of Object.entries(pins)) {
-      const point = pinAnchors[part].clone().project(camera);
+      const layer={columns:columnGroup,dougong:frameGroup,door:frameGroup,frame:frameGroup,roof:roofGroup,base:baseGroup}[part];
+      const point = pinAnchors[part].clone().add(layer.position).project(camera);
       const x = (point.x * 0.5 + 0.5) * rect.width;
       const y = (-point.y * 0.5 + 0.5) * rect.height;
       const visible = point.z > -1 && point.z < 1 && x > 10 && x < rect.width - 10 && y > 10 && y < rect.height - 10 && activeView === "outside";
@@ -803,24 +859,51 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     // This bounded integration avoids both slow-motion and tab-resume jumps.
     const walkDelta = Math.min(elapsed, 0.24);
     lastTime = now;
-    explosionAmount = THREE.MathUtils.damp(explosionAmount, explosionTarget, 9, delta);
+    if (pendingResize) {
+      resize();
+      pendingResize = false;
+    }
+    if (!cameraTween && !isWalkView()) controls.update();
+    if (!dirty && !cameraTween && !isWalkView() && !moving.size && explosionAmount===explosionTarget && readyCalled) return;
+    dirty = false;
+    if (explosionAmount !== explosionTarget) renderer.shadowMap.needsUpdate=true;
+    explosionAmount = THREE.MathUtils.damp(explosionAmount, explosionTarget, 9, Math.min(elapsed,.17));
+    if (reducedMotionQuery.matches || Math.abs(explosionAmount-explosionTarget)<.001) explosionAmount=explosionTarget;
     const weights = explosionWeights(explosionFocus);
-    frameGroup.position.y = explosionAmount * 0.78 * weights.frame;
-    columnGroup.position.y = explosionAmount * 0.28 * weights.columns;
-    roofGroup.position.y = explosionAmount * 2.25 * weights.roof;
-    extraRoofGroup.position.y = 1.08 * (1 - qingOpacity) + explosionAmount * 1.36 * weights.extension;
+    // The ridge rises above the original bounding box. Ease the framing
+    // with the actual displacement. A hand-adjusted view always takes priority.
+    if (!cameraTouched && !cameraTween && activeView === "outside") {
+      const lift = explosionAmount * weights.roof;
+      camera.position.copy(responsiveHomePosition());
+      controls.target.copy(TARGET_HOME);
+      controls.target.y += 1.62 * lift;
+      camera.position.y += 1.62 * lift;
+      camera.position.lerp(controls.target, -.135 * lift);
+      camera.lookAt(controls.target);
+    }
+    frameGroup.position.y = explosionAmount * 0.93 * weights.frame;
+    fittings.position.y = frameGroup.position.y;
+    columnGroup.position.y = explosionAmount * 0.43 * weights.columns;
+    roofGroup.position.y = explosionAmount * 3.8 * weights.roof;
+    extraRoofGroup.position.y = 1.08 * (1 - qingOpacity) + explosionAmount * 2.1 * weights.extension;
     qingExtensionGroup.position.y = explosionAmount * 0.32 * weights.frame;
-    ginkgo.tick(now / 1000, reducedMotionQuery.matches);
+    if (isCourtyardWalk()) ginkgo.tick(now / 1000, reducedMotionQuery.matches);
     visitCourtyard.tick(now);
     visitCourtyard.updateLooseLeaves(now,isCourtyardWalk()?
       {x:camera.position.x,z:camera.position.z}:null,reducedMotionQuery.matches);
     remoteVisitors.tick(delta,now);
     if (cameraTween) {
-      const t = Math.min((now - cameraTween.startTime) / cameraTween.duration, 1);
+      const t = THREE.MathUtils.clamp((now - cameraTween.startTime) / cameraTween.duration, 0, 1);
       const eased = t * t * (3 - 2 * t);
-      camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.toPosition, eased);
+      const {fromPosition,toPosition,via,doorTime,fromFov,toFov}=cameraTween;
+      if (via) {
+        if (t<doorTime) camera.position.lerpVectors(fromPosition,via,THREE.MathUtils.smoothstep(t,0,doorTime));
+        else camera.position.lerpVectors(via,toPosition,THREE.MathUtils.smoothstep(t,doorTime,1));
+      } else camera.position.lerpVectors(fromPosition,toPosition,eased);
+      camera.fov=THREE.MathUtils.lerp(fromFov,toFov,eased);
+      camera.updateProjectionMatrix();
       controls.target.lerpVectors(cameraTween.fromTarget, cameraTween.toTarget, eased);
-      if (isWalkView())camera.lookAt(controls.target);
+      camera.lookAt(controls.target);
       if (t >= 1) cameraTween = null;
     }
     if (moving.size && isWalkView() && !cameraTween) {
@@ -838,7 +921,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
           let x=THREE.MathUtils.clamp(startX+direction.x,-5.75,5.75);
           let z=THREE.MathUtils.clamp(startZ+direction.z,-5.75,5.75);
           const blocked=(px,pz)=>POST_X.some(cx=>POST_Z.some(cz=>Math.hypot(px-cx,pz-cz)<.52))
-            || (pz < -3.05 && Math.abs(px)<1.68);
+            || (pz < -3.05 && Math.abs(px)<2.28);
           if(blocked(x,z)) {if(!blocked(x,startZ))z=startZ;else if(!blocked(startX,z))x=startX;else{x=startX;z=startZ;}}
           camera.position.x=x;camera.position.z=z;
         } else {
@@ -865,7 +948,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
         let nextX = THREE.MathUtils.clamp(startX + velocity.x, -5.9, 5.9);
         let nextZ = THREE.MathUtils.clamp(startZ + velocity.z, -5.9, 5.9);
         const blocked = (x, z) => POST_X.some((postX) => POST_Z.some((postZ) => Math.hypot(x - postX, z - postZ) < 0.5))
-          || (z < -3.05 && Math.abs(x) < 1.68);
+          || (z < -3.05 && Math.abs(x) < 2.28);
         if (blocked(nextX, nextZ)) {
           if (!blocked(nextX, startZ)) nextZ = startZ;
           else if (!blocked(startX, nextZ)) nextX = startX;
@@ -879,8 +962,14 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
           controls.target.x += dx;
           controls.target.z += dz;
         }
-        camera.position.y = 2.1;
+        camera.position.y = 2.29;
       }
+    }
+    if (activeView === "inside" && !cameraTween) {
+      const unclamped = camera.position.clone();
+      camera.position.clamp(new THREE.Vector3(-5.9,1.4,-5.7),new THREE.Vector3(5.9,5.15,5.96));
+      if (camera.position.z < -3 && Math.abs(camera.position.x) < 2.28) camera.position.z = -3;
+      controls.target.add(camera.position.clone().sub(unclamped));
     }
     if (isWalkView()) {
       if (!cameraTween) {
@@ -894,12 +983,10 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
       }
       const zone=activeView==="interior-walk"?"interior":camera.position.z<13.2?"eave":"courtyard";
       if(lastVisitZone!==zone){lastVisitZone=zone;onVisitZone?.(zone);}
-    } else {
-      controls.update();
     }
     updatePins();
     renderer.render(scene, camera);
-    if (!readyCalled && now > 600) {
+    if (!readyCalled) {
       readyCalled = true;
       onReady();
     }
@@ -914,6 +1001,7 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
     setZoomPercent,
     setSeason,
     setTreeVisible,
+    invalidate,
     getVisitPose,
     addVisitTrace,
     setRemoteVisitor,
@@ -940,22 +1028,22 @@ export function createHallScene({ canvas, frame, pins, onPart, onReady, onVisitZ
         if (node.geometry) geometries.add(node.geometry);
         if (node.material) (Array.isArray(node.material) ? node.material : [node.material]).forEach((material) => materials.add(material));
       });
+      for (const {original, copies} of fadeMaterialCache.values()) {
+        for (const material of [original,copies].flat()) materials.add(material);
+      }
+      fadeMaterialCache.clear();
       geometries.forEach((geometry) => geometry.dispose());
-      materials.forEach((material) => material.dispose());
+      const textures = new Set();
+      for (const material of materials) {
+        if (material.map) textures.add(material.map);
+        material.dispose();
+      }
+      textures.forEach(map=>map.dispose());
+      keyLight.shadow.dispose();
+      controls.removeEventListener("change", invalidate);
       renderer.dispose();
     }
   };
-}
-
-function addCourtyardLines(scene) {
-  const points = [];
-  for (let i = -12; i <= 12; i += 1.2) {
-    points.push(-16, 0.005, i, 16, 0.005, i);
-    points.push(i, 0.005, -16, i, 0.005, 16);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  scene.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x98a19b, transparent: true, opacity: 0.15 })));
 }
 
 function meshBox(parent, dimensions, position, material, part) {
@@ -1013,7 +1101,7 @@ function addLineSegments(parent, points, material, part) {
 }
 function addTube(parent, points, radius, material, part) {
   const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, points.length * 8), radius, 7, false), material);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(2,points.length), radius, 7, false), material);
   mesh.castShadow = true;
   if (part) mesh.userData.part = part;
   parent.add(mesh);
@@ -1034,22 +1122,24 @@ function polygonMesh(parent, vertices, material, part) {
 }
 
 function buildStoneBase(group, mats) {
-  meshBox(group, [15.1, 0.34, 14.9], [0, 0.12, 0], mats.stoneDark, "base");
-  meshBox(group, [14.75, 0.28, 14.52], [0, 0.42, 0], mats.stoneLight, "base");
-  meshBox(group, [14.18, 0.12, 13.95], [0, 0.62, 0], mats.stone, "base");
+  meshBox(group,[15.12,.22,14.92],[0,.09,0],mats.stoneDark,"base");
+  meshBox(group,[14.86,.35,14.64],[0,.36,0],mats.stone,"base");
+  for (let i=0;i<15;i++) for (let j=0;j<15;j++) {
+    meshBox(group,[.994,.15,.98],[i-7,.605,(j-7)*.986],
+      (i>0 && i<14 && j>0 && j<14)?mats.stoneDark:((i*7+j*19)%13<3?mats.stoneLight:mats.stone),"base");
+  }
   for (const x of POST_X) for (const z of POST_Z) {
-    meshBox(group, [0.54, 0.16, 0.54], [x, 0.75, z], mats.stoneLight, "base");
-    meshBox(group, [0.38, 0.08, 0.38], [x, 0.87, z], mats.stone, "base");
+    meshBox(group,[.72,.105,.72],[x,.72,z],mats.stoneLight,"base");
+    meshCylinder(group,.31,.36,.10,[x,.812,z],mats.stone,"base",24);
+    meshCylinder(group,.285,.31,.06,[x,.88,z],mats.stoneLight,"base",24);
   }
-  for (let step = 0; step < 4; step += 1) {
-    meshBox(group, [4.25 - step * 0.26, 0.19, 0.74], [0, 0.12 + step * 0.2, 7.68 + step * 0.24], step % 2 ? mats.stone : mats.stoneLight, "base");
-    meshBox(group, [0.19, 0.14, 0.74], [-2.3 + step * 0.13, 0.11 + step * 0.2, 7.66 + step * 0.24], mats.stoneDark, "base");
-    meshBox(group, [0.19, 0.14, 0.74], [2.3 - step * 0.13, 0.11 + step * 0.2, 7.66 + step * 0.24], mats.stoneDark, "base");
+  for (let i=0;i<4;i++) {
+    const z=7.54 + i*.415, h=.68-i*.17;
+    meshBox(group,[4.36,h,.47],[0,h/2,z],mats.stone,"base");
+    meshBox(group,[4.4,.06,.49],[0,h-.03,z+.025],mats.stoneLight,"base");
+    for (const x of [-2.31,2.31])
+      meshBox(group,[.24,h+.1,.416],[x,h/2+.04,z],mats.stoneDark,"base");
   }
-  const joints = [];
-  for (let z = -6.8; z <= 6.8; z += 2.2) joints.push(-7.24, 0.57, z, 7.24, 0.57, z);
-  for (let x = -6.8; x <= 6.8; x += 2.2) joints.push(x, 0.57, -7.2, x, 0.57, 7.2);
-  addLineSegments(group, joints, new THREE.LineBasicMaterial({ color: 0x65665a, transparent: true, opacity: 0.42 }), "base");
 }
 
 function buildTaperedColumn(parent, x, z, material) {
@@ -1082,16 +1172,14 @@ function buildColumnsAndFrame(group, columns, mats) {
     ring.position.set(x, 5.83, z);
     ring.userData.part = "columns";
     columns.add(ring);
-    const grain = [];
-    for (let line = 0; line < 3; line += 1) {
-      const angle = 0.6 + line * 1.7;
-      const gx = x + Math.cos(angle) * 0.211;
-      const gz = z + Math.sin(angle) * 0.211;
-      grain.push(gx, 1.25, gz, gx, 5.47, gz);
-    }
-    addLineSegments(columns, grain, new THREE.LineBasicMaterial({ color: 0xb09265, transparent: true, opacity: 0.26 }), "columns");
   }
 
+  for(const side of [-1,1]){
+    meshBox(group,[13.56,.45,.15],[0,6.23,side*6.24],mats.woodDark,"frame");
+    meshBox(group,[.14,.57,13.08],[side*6.36,6.35,0],mats.woodDark,"frame");
+    meshBox(group,[13.66,.24,.4],[0,6.81,side*6.67],mats.wood,"frame");
+    meshBox(group,[.33,.23,13.45],[side*6.6,6.81,0],mats.wood,"frame");
+  }
   const beamY = 5.92;
   meshBox(group, [13.55, 0.33, 0.38], [0, beamY, 6.5], mats.woodLight, "frame");
   meshBox(group, [13.55, 0.33, 0.38], [0, beamY, -6.5], mats.wood, "frame");
@@ -1100,10 +1188,6 @@ function buildColumnsAndFrame(group, columns, mats) {
   for (const z of [-3.9, 1.2]) meshBox(group, [13.2, 0.27, 0.3], [0, 5.66, z], mats.wood, "frame");
   for (const x of [-3.05, 3.05]) meshBox(group, [0.3, 0.28, 12.7], [x, 5.66, 0], mats.woodLight, "frame");
 
-  meshBox(group, [13.45, 0.22, 0.28], [0, 1.25, 6.42], mats.woodDark, "frame");
-  meshBox(group, [13.45, 0.22, 0.28], [0, 1.25, -6.42], mats.woodDark, "frame");
-  meshBox(group, [0.28, 0.22, 12.7], [-6.62, 1.25, 0], mats.woodDark, "frame");
-  meshBox(group, [0.28, 0.22, 12.7], [6.62, 1.25, 0], mats.woodDark, "frame");
   buildFrontPanels(group, mats);
   buildSidePanels(group, mats);
   buildDougong(group, mats, xs, zs);
@@ -1116,84 +1200,79 @@ function buildColumnsAndFrame(group, columns, mats) {
   return ceilingStudy;
 }
 
-function buildFrontPanels(group, mats) {
-  const z = 6.36;
-  const bays = [[-6.54, -3.14], [3.14, 6.54]];
-  for (const [left, right] of bays) {
-    meshBox(group, [right - left, 1.05, 0.18], [(left + right) / 2, 1.98, z], mats.woodDark, "door");
-    meshBox(group, [right - left, 0.13, 0.22], [(left + right) / 2, 2.56, z], mats.woodLight, "door");
-    meshBox(group, [right - left, 0.13, 0.22], [(left + right) / 2, 4.96, z], mats.woodLight, "door");
-    for (let i = 0; i <= 10; i += 1) {
-      const x = left + (right - left) * i / 10;
-      beamBetween(group, [x, 2.62, z + 0.1], [x, 4.9, z + 0.1], 0.055, mats.woodLight, "door", 0.075);
+// Bay widths follow the existing study grid. The curved window heads and
+// panel divisions interpret the present facade and are not surveyed sections.
+function buildFrontPanels(group, m) {
+  const panel = (x,y,z,w,h,d,material=m.wood) => meshBox(group,[w,h,d],[x,y,z],material,"door");
+  for (const side of [-1,1]) {
+    const center=side*4.875;
+    panel(center,1.21,6.43,3.52,1.06,.27,m.wall);
+    panel(center,1.76,6.44,3.54,.15,.31,m.woodDark);
+    panel(center,2.03,6.42,3.52,.5,.13);
+    panel(center,2.29,6.44,3.52,.09,.21,m.woodEdge);
+    for (let i=-12;i<=12;i++) {
+      const u=i/12, x=center+u*1.63;
+      const top=Math.abs(i)>9?2.29:4.5+.65*Math.pow(1-Math.abs(u),1.35)-.14*Math.sin(u*7)**2;
+      panel(x,(top+5.78)/2,6.42,.132,5.78-top,.13,i%5===0?m.woodDark:m.wood);
+      if (top>3) panel(x,(top+2.29)/2,6.4,.046,top-2.28,.075,m.woodDark);
     }
-    for (const y of [2.72, 3.18, 3.64, 4.1, 4.56, 4.9]) {
-      beamBetween(group, [left, y, z + 0.1], [right, y, z + 0.1], 0.055, mats.wood, "door", 0.075);
+    for (const y of [2.56,4.18]) panel(center,y,6.375,2.7,.055,.078);
+    for (let leaf=0;leaf<2;leaf++) {
+      const x=side*(1.41+leaf*.98);
+      panel(x,1.49,6.46,.91,1.52,.085,m.woodDark);
+      panel(x,1.5,6.51,.67,1.04,.036);
+      for (const dx of [-.45,.45]) panel(x+dx,2.69,6.46,.085,3.94,.16);
+      for (const y of [.81,1.03,2.05,2.28,4.42,4.63]) panel(x,y,6.475,.93,.094,.172,m.woodLight);
+      for (let k=-3;k<=3;k++) panel(x+k*.105,3.35,6.46,.026,2.12,.058);
+      for (let k=0;k<=16;k++) panel(x,2.42+k*.116,6.462,.83,.025,.05);
+      for (const dx of [-.32,.32]) panel(x+dx,1.52,6.535,.032,.98,.028,m.woodEdge);
     }
-    meshBox(group, [0.13, 3.55, 0.22], [left, 3.72, z], mats.wood, "door");
-    meshBox(group, [0.13, 3.55, 0.22], [right, 3.72, z], mats.wood, "door");
+    panel(side*.925,2.68,6.49,.14,4.08,.22,m.woodDark);
   }
-  for (const x of [-3.05, 3.05]) meshBox(group, [0.19, 4.48, 0.24], [x, 3.52, z + 0.05], mats.woodLight, "frame");
-  meshBox(group, [6.1, 0.22, 0.24], [0, 5.62, z + 0.06], mats.woodLight, "frame");
+  panel(0,5.21,6.42,5.9,1.07,.18,m.woodDark);
+  panel(0,4.72,6.46,6.02,.17,.32);
+  panel(0,5.58,6.46,6.11,.22,.32);
+  for(let i=-5;i<=5;i++) panel(i*.5,5.14,6.56,.053,.66,.065);
+  panel(0,.76,6.46,5.98,.155,.31,m.woodLight);
 }
 
-function buildSidePanels(group, mats) {
-  for (const side of [-1, 1]) {
-    const x = side * 6.55;
-    for (const [z1, z2] of [[-6.35, -4.0], [-3.8, 1.1], [1.3, 6.35]]) {
-      const center = (z1 + z2) / 2;
-      const span = z2 - z1;
-      meshBox(group, [0.17, 1.08, span], [x, 1.98, center], mats.wallShadow, "door");
-      meshBox(group, [0.2, 0.13, span], [x, 2.58, center], mats.woodLight, "door");
-      meshBox(group, [0.2, 0.13, span], [x, 4.92, center], mats.woodLight, "door");
-      for (let i = 0; i <= 8; i += 1) {
-        const z = z1 + span * i / 8;
-        beamBetween(group, [x, 2.65, z], [x, 4.85, z], 0.052, mats.woodLight, "door", 0.075);
-      }
-      for (const y of [2.78, 3.3, 3.82, 4.34, 4.86]) {
-        beamBetween(group, [x, y, z1], [x, y, z2], 0.052, mats.wood, "door", 0.075);
-      }
+function buildSidePanels(group,m) {
+  for (const side of [-1,1]) {
+    const x=side*6.57;
+    meshBox(group,[.036,5.03,13],[side*6.402,3.24,0],m.wallShadow,"door");
+    for(const y of [1.12,5.22]){
+      meshBox(group,[.13,.13,12.94],[side*6.36,y,0],m.woodDark,"frame");
+    }
+    for(const z of POST_Z) meshBox(group,[.15,4.91,.15],[side*6.36,3.24,z],m.wood,"frame");
+    for (let i=0;i<3;i++) {
+      const span=POST_Z[i+1]-POST_Z[i], z=(POST_Z[i]+POST_Z[i+1])/2;
+      meshBox(group,[.27,5.16,span],[x,3.24,z],m.wall,"door");
+      meshBox(group,[.31,.46,span],[x,.92,z],m.stone,"base");
+      for(const y of [1.23,5.38]) meshBox(group,[.33,.12,span],[x,y,z],m.wood,"frame");
     }
   }
-  const back = -6.38;
-  meshBox(group, [13.0, 1.08, 0.17], [0, 1.98, back], mats.wallShadow, "door");
-  for (let x = -6.3; x <= 6.3; x += 0.62) {
-    beamBetween(group, [x, 2.62, back], [x, 4.9, back], 0.052, mats.woodLight, "door", 0.075);
-  }
-  for (const y of [2.75, 3.3, 3.85, 4.4, 4.85]) {
-    beamBetween(group, [-6.4, y, back], [6.4, y, back], 0.052, mats.wood, "door", 0.075);
-  }
+  for(const y of [1.12,5.22]) meshBox(group,[12.95,.15,.12],[0,y,-6.21],m.wood,"frame");
+  for (const x of [-3.05,3.05]) meshBox(group,[.22,4.99,.18],[x,3.36,-6.22],m.woodDark,"frame");
+  meshBox(group,[13.17,5.09,.032],[0,3.24,-6.232],m.wallShadow,"door");
+  meshBox(group,[13.18,5.14,.27],[0,3.24,-6.4],m.wall,"door");
+  meshBox(group,[13.36,.16,.33],[0,5.38,-6.4],m.wood,"frame");
 }
 
-function buildGableAndRafters(group, mats) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-6.55, 6.16);
-  shape.lineTo(6.55, 6.16);
-  shape.lineTo(0, 9.24);
-  shape.closePath();
-  for (const z of [6.47, -6.47]) {
-    const gable = new THREE.Mesh(new THREE.ShapeGeometry(shape), mats.woodDark);
-    gable.position.z = z;
-    gable.userData.part = "frame";
-    gable.castShadow = true;
-    group.add(gable);
-    const sign = z > 0 ? 1 : -1;
-    for (let i = -5; i <= 5; i += 1) {
-      const x = i * 1.05;
-      beamBetween(group, [x, 6.38, z + sign * 0.06], [x * 0.22, 8.98 - Math.abs(x) * 0.08, z + sign * 0.06], 0.075, mats.woodLight, "frame", 0.075);
+function buildGableAndRafters(group,m) {
+  for(const z of [-5.8,-3.05,3.05,5.8]){
+    for (const [half,y] of [[6.55,6.36],[4.1,7.28],[2.1,8.27]]) {
+      meshBox(group,[half*2,.32,.34],[0,y,z],m.wood,"frame");
+      for(const side of [-1,1]){
+        const x=side*half*.47;
+        meshBox(group,[.26,.96,.26],[x,y+.55,z],m.woodLight,"frame");
+        meshBox(group,[.56,.15,.38],[x,y+.87,z],m.woodEdge,"frame");
+      }
     }
-    const gableLines = [];
-    for (const y of [6.55, 6.92, 7.38, 7.9, 8.42]) {
-      const half = THREE.MathUtils.mapLinear(y, 6.16, 9.24, 6.55, 0);
-      gableLines.push(-half, y, z + sign * 0.08, half, y, z + sign * 0.08);
-    }
-    addLineSegments(group, gableLines, new THREE.LineBasicMaterial({ color: 0x94754d, transparent: true, opacity: 0.72 }), "frame");
+    meshBox(group,[.32,1.22,.32],[0,8.86,z],m.wood,"frame");
   }
-  for (let i = -5; i <= 5; i += 1) {
-    const x = i * 1.05;
-    for (const side of [-1, 1]) {
-      beamBetween(group, [x, 6.28, side * 6.2], [x * 0.12, 9.05 - Math.abs(x) * 0.07, side * 5.8], 0.095, mats.wood, "frame", 0.11);
-    }
+  for(const x of [-6.3,-4,-2,0,2,4,6.3]){
+    const y=9.54-.49*Math.abs(x);
+    meshCylinder(group,.145,.145,12.1,[x,y,0],m.wood,"frame").rotation.x=Math.PI/2;
   }
 }
 
@@ -1202,13 +1281,63 @@ function buildDougong(group, mats, xs, zs) {
   populateDougongStudy(group, xs, zs, mats);
 }
 
-function buildCeilingFrame(group, mats) {
-  for (let i = -5; i <= 5; i += 1) {
-    const x = i * 1.05;
-    beamBetween(group, [x, 6.02, -6.35], [x * 0.24, 9.12 - Math.abs(x) * 0.08, -5.9], 0.1, mats.wood, "frame", 0.12);
-    beamBetween(group, [x, 6.02, 6.35], [x * 0.24, 9.12 - Math.abs(x) * 0.08, 5.9], 0.1, mats.woodLight, "frame", 0.12);
+function buildCeilingFrame(group,m) {
+  for(let i=-18;i<=18;i++) for(const side of [-1,1]){
+    const x=i*.312;
+    beamBetween(group,[x,9.62,0],[x,7.52,side*4],.105,m.woodLight,"frame",.123);
+    beamBetween(group,[x,7.52,side*4],[x,6.49,side*6.52],.105,m.wood,"frame",.123);
   }
-  for (const y of [7.02, 7.74, 8.42]) meshBox(group, [0.2, 0.16, 11.8], [0, y, 0], mats.woodLight, "frame");
+}
+
+function finishEaves(skin,roof,mats,compact) {
+  // Stacked courses and a restrained inward curl from the photographed
+  // silhouette. All dimensions and sections are GEOMETRIC_STUDY_NOT_SURVEY.
+  const {ridgeY:y,ridgeHalf:r}=roof;
+  for(const [dy,w,h,d,material] of [
+    [.11,.53,.14,.23,mats.roofSide],[.32,.37,.36,.13,mats.roof],
+    [.52,.46,.09,.19,mats.roofSun],[.58,.37,.056,.13,mats.roofSide]
+  ]) meshBox(skin,[w,h,2*(r+d)],[0,y+dy,0],material,"roof");
+  const outline=new THREE.Shape();
+  outline.moveTo(-.18,.12);
+  outline.quadraticCurveTo(-.5,.75,-.07,1.015);
+  outline.quadraticCurveTo(.16,1.12,.46,1.16);
+  outline.lineTo(.43,1.015);
+  outline.bezierCurveTo(.07,.935,.035,.65,.45,.57);
+  outline.lineTo(.59,.5);
+  outline.lineTo(.29,.43);
+  outline.lineTo(.34,.21);
+  outline.closePath();
+  for(const side of [-1,1]){
+    const terminal=new THREE.Mesh(new THREE.ExtrudeGeometry(outline,{
+      depth:.29,curveSegments:8,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:2
+    }),mats.roofSun);
+    terminal.geometry.translate(0,0,-.145);
+    terminal.rotation.y=side*Math.PI/2;
+    terminal.position.set(0,y,side*r);
+    terminal.userData={part:"roof",evidence:"OBSERVED_SILHOUETTE_INFERRED_PROFILE"};
+    terminal.castShadow=terminal.receiveShadow=true;
+    skin.add(terminal);
+    const edgeFns=[
+      t=>roof.mainEave(side,roof.halfD*t),
+      t=>roof.endEave(side,t)
+    ];
+    edgeFns.forEach((edge,axis)=>{
+      const count=compact?32:54;
+      for(let i=0;i<count;i++) {
+        const t=-1+2*(i+.5)/count;
+        const [x,h,z]=edge(t);
+        beamBetween(skin,[x*(axis ? .88:.74),h-.52,z*(axis ? .74:.88)],
+          [x*.998,h-.285,z*.998],.119,mats.wood,"roof",.126);
+      }
+      for(const [drop,inset,radius] of [[.1,.995,.127],[.285,.973,.086],[.58,.921,.112]]) {
+        const line=Array.from({length:37},(_,i)=>{
+          const [x,h,z]=edge(i/18-1);
+          return [x*inset,h-drop,z*inset];
+        });
+        addTube(skin,line,radius,mats.woodDark,"roof");
+      }
+    });
+  }
 }
 
 function buildRoof(parent, options) {
@@ -1226,9 +1355,9 @@ function buildRoof(parent, options) {
   skin.name = "one-main-four-vertical-four-hip-ridge-roof";
   root.add(skin);
   const compact = window.innerWidth <= 720 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
-  const mainBays = compact ? 18 : 26, mainCourses = compact ? 12 : 20;
-  const hipBays = compact ? 11 : 17, hipCourses = compact ? 9 : 15;
-  const wingBays = compact ? 3 : 5, wingCourses = compact ? 6 : 10;
+  const mainBays = compact ? 24 : 42, mainCourses = compact ? 18 : 30;
+  const hipBays = compact ? 30 : 54, hipCourses = compact ? 6 : 10;
+  const wingBays = compact ? 5 : 8, wingCourses = compact ? 7 : 12;
   const roofFace = mats.roof.clone();
   const hipFace = mats.roofSide.clone();
   roofFace.side = hipFace.side = THREE.DoubleSide;
@@ -1288,48 +1417,29 @@ function buildRoof(parent, options) {
   // Four interlocking triangular corner surfaces. Their edges share exact
   // formulae with BOTH main slopes and hip-end trapezoids.
   for(const signX of [-1,1]) for(const signZ of [-1,1]) {
-    const fn=(u,v)=>roof.wing(signX,signZ,u,v);
+    const fn=(u,v)=>roof.wing(signX,signZ,2*v-1,(u+1)/2);
     const mesh=surfacePatch(skin,fn,roofFace,"roof",12,12);
     mesh.name=`upturned corner wing ${signX}/${signZ}`;
     mesh.userData.evidence="PHOTO_OBSERVED_EAVE_LIFT_INFERRED_SPLINE";
     addRoofTileStudy(skin,fn,mats,{bays:wingBays,courses:wingCourses,label:`wing-${signX}-${signZ}`});
   }
   // 1 main ridge, four descending gable ridges, four diagonal hip ridges.
-  addTube(skin,[[0,ridgeY+0.075,-roof.ridgeHalf],[0,ridgeY+0.075,roof.ridgeHalf]],
-    0.132,mats.woodDark,"roof");
+  finishEaves(skin,roof,mats,compact);
   for(const signX of [-1,1]) for(const signZ of [-1,1]) {
     const verticalRidge=[];
     for(let i=0;i<=18;i++) {
       const p=roof.gableRim(signX,signZ,i/18);
-      verticalRidge.push([p[0],p[1]+0.095,p[2]+signZ*0.035]);
+      verticalRidge.push([p[0],p[1]+0.13,p[2]+signZ*0.035]);
     }
-    const ridgeA=addTube(skin,verticalRidge,0.075,mats.woodDark,"roof");
+    const ridgeA=addTube(skin,verticalRidge,0.134,mats.roofSide,"roof");
     ridgeA.name=`descending ridge ${signX}/${signZ}`;
     const hipRidge=[];
     for(let i=0;i<=18;i++) {
       const p=roof.hipLine(signX,signZ,i/18);
-      hipRidge.push([p[0],p[1]+0.090,p[2]]);
+      hipRidge.push([p[0],p[1]+0.128,p[2]]);
     }
-    const ridgeB=addTube(skin,hipRidge,0.079,mats.woodDark,"roof");
+    const ridgeB=addTube(skin,hipRidge,0.132,mats.roofSide,"roof");
     ridgeB.name=`diagonal hip ridge ${signX}/${signZ}`;
-  }
-  // Exposed eave soffit edges follow the geometric surfaces continuously.
-  for (const sx of [-1,1]) {
-    const eave=[];
-    for(let i=0;i<=36;i++) eave.push(roof.mainEave(sx,roof.halfD*(-1+2*i/36)));
-    addTube(skin,eave,0.075,mats.woodDark,"roof");
-  }
-  for (const sz of [-1,1]) {
-    const eave=[];
-    for(let i=0;i<=26;i++) eave.push(roof.endEave(sz,-1+2*i/26));
-    addTube(skin,eave,0.068,mats.woodEdge,"roof");
-    // The ornamental ridge terminal is intentionally abstract and small.
-    const terminal=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,8),mats.stoneDark);
-    terminal.position.set(0,ridgeY+0.16,sz*roof.ridgeHalf);
-    terminal.userData.part="roof";
-    terminal.userData.evidence="STUDY_FINIAL_NOT_SCANNED";
-    terminal.scale.set(0.67,1.06,0.62);
-    skin.add(terminal);
   }
   // Actually modeled eave end discs + shaped drip tiles along all 4 borders.
   // Geometry is instanced into just two draw calls and scales with mobile tier.
@@ -1374,28 +1484,27 @@ function surfacePatch(parent, pointAt, material, part, segmentsU = 24, segmentsV
 }
 
 function buildQingExtension(group, mats) {
-  const inferredTimber = new THREE.MeshStandardMaterial({
-    color: 0x85664a, roughness: 0.9, transparent: true, opacity: 0.76, depthWrite: false
-  });
+  const inferredTimber = mats.woodLight;
   const outerX = [-10.05, 10.05];
   for (const x of outerX) {
+    meshBox(group,[3.32,.67,14.36],[Math.sign(x)*9.16,.335,0],mats.stone,"base");
     for (const z of POST_Z) {
       meshBox(group, [0.54, 0.16, 0.54], [x, 0.75, z], mats.stoneLight, "base");
       meshBox(group, [0.38, 0.08, 0.38], [x, 0.87, z], mats.stone, "base");
-      buildTaperedColumn(group, x, z, inferredTimber);
+      buildTaperedColumn(group, x, z, inferredTimber).scale.y=.85;
     }
-    meshBox(group, [0.28, 0.28, 13.0], [x, 5.92, 0], inferredTimber, "frame");
+    meshBox(group, [0.28, 0.28, 13.0], [x, 5.11, 0], inferredTimber, "frame");
     for (const z of [-6.5, -3.9, 1.2, 6.5]) {
-      meshBox(group, [0.72, 0.15, 0.7], [x, 6.08, z], inferredTimber, "dougong");
+      meshBox(group, [0.72, 0.15, 0.7], [x, 5.28, z], inferredTimber, "dougong");
     }
   }
   for (const z of [-6.5, 6.5]) {
-    beamBetween(group, [-10.05, 5.92, z], [-6.7, 5.92, z], 0.28, inferredTimber, "frame", 0.38);
-    beamBetween(group, [6.7, 5.92, z], [10.05, 5.92, z], 0.28, inferredTimber, "frame", 0.38);
+    beamBetween(group, [-10.05, 5.11, z], [-6.7, 5.35, z], 0.28, inferredTimber, "frame", 0.38);
+    beamBetween(group, [6.7, 5.35, z], [10.05, 5.11, z], 0.28, inferredTimber, "frame", 0.38);
   }
   for (const x of outerX) {
     for (const z of [-6.5, -3.9, 1.2, 6.5]) {
-      meshBox(group, [0.28, 0.24, 0.3], [x, 5.66, z], inferredTimber, "frame");
+      meshBox(group, [0.28, 0.24, 0.3], [x, 4.94, z], inferredTimber, "frame");
     }
   }
 }
@@ -1412,42 +1521,51 @@ function buildLowerEave(parent, mats) {
   const outerZ = 9.35;
   const innerX = 6.55;
   const innerZ = 6.42;
-  const topY = 6.12;
-  const outerY = 5.64;
-  const eaveMat = mats.roofSun;
-  for (const sign of [-1, 1]) {
-    const front = [
-      [-outerX, outerY + 0.17, sign * outerZ],
-      [outerX, outerY + 0.17, sign * outerZ],
-      [innerX, topY, sign * innerZ],
-      [-innerX, topY, sign * innerZ]
-    ];
-    polygonMesh(skin, front, eaveMat, "roof");
-    const side = [
-      [sign * outerX, outerY + 0.17, -outerZ],
-      [sign * outerX, outerY + 0.17, outerZ],
-      [sign * innerX, topY, innerZ],
-      [sign * innerX, topY, -innerZ]
-    ];
-    polygonMesh(skin, side, eaveMat, "roof");
-    const frontEave = [];
-    const sideEave = [];
-    for (let i = 0; i <= 24; i++) {
-      const u = -1 + 2 * i / 24;
-      frontEave.push([u * outerX, outerY + 0.17 + 0.1 * u * u, sign * outerZ]);
-      sideEave.push([sign * outerX, outerY + 0.17 + 0.1 * u * u, u * outerZ]);
-    }
-    addTube(skin, frontEave, 0.08, mats.woodDark, "roof");
-    addTube(skin, sideEave, 0.08, mats.woodDark, "roof");
-    for (let i = -12; i <= 12; i++) {
-      const u = i / 12;
-      addTube(skin, [[u * innerX, topY + 0.015, sign * innerZ], [u * outerX, outerY + 0.21 + 0.1 * u * u, sign * outerZ]],
-        0.022, mats.woodDark, "roof");
-      addTube(skin, [[sign * innerX, topY + 0.015, u * innerZ], [sign * outerX, outerY + 0.21 + 0.1 * u * u, u * outerZ]],
-        0.022, mats.woodDark, "roof");
-    }
+  const compact = window.innerWidth <= 720;
+  for(const sign of [-1,1]) for(const front of [true,false]) {
+    const at=(u,t)=>{
+      const x=THREE.MathUtils.lerp(innerX,outerX,t);
+      const z=THREE.MathUtils.lerp(innerZ,outerZ,t);
+      const y=THREE.MathUtils.lerp(6.46,5.48,1-(1-t)**1.38)+.48*t*u**4;
+      return front?[u*x,y,z*sign]:[x*sign,y,u*z];
+    };
+    surfacePatch(skin,at,mats.roofSide,"roof",40,9);
+    addRoofTileStudy(skin,at,mats,{bays:compact?32:front?68:56,courses:compact?6:10,label:"qing-eave"});
+    const fascia=Array.from({length:37},(_,i)=>at(i/18-1,1));
+    addTube(skin,fascia,.117,mats.woodDark,"roof");
+    const hip=Array.from({length:18},(_,i)=>at(front?sign:-sign,i/17));
+    addTube(skin,hip,.1,mats.roofSun,"roof");
   }
   return skin;
+}
+
+function buildContemporaryDetails(hall,m) {
+  const fittings = new THREE.Group();
+  fittings.name="present-hall-fittings";
+  fittings.userData={part:"door",evidence:"PHOTO_OBSERVATION__SCALE_AND_POSITION_INFERRED"};
+  hall.add(fittings);
+  meshBox(fittings,[1.04,1.73,.125],[0,5.29,6.88],m.woodDark,"door");
+  const tablet=new THREE.Mesh(new THREE.PlaneGeometry(.91,1.56),plaqueMaterial());
+  tablet.position.set(0,5.29,6.95);
+  tablet.userData.part="door";
+  fittings.add(tablet);
+  const silk = new THREE.MeshStandardMaterial({color:0xe8ac56,emissive:0xff9c2c,emissiveIntensity:1.28});
+  for(const x of [-1.8,1.8]) {
+    const z=-.22;
+    meshCylinder(fittings,.022,.022,1.39,[x,5.41,z],m.woodDark,"frame");
+    meshCylinder(fittings,.31,.30,.68,[x,4.35,z],silk,"frame",6);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      meshCylinder(fittings,.025,.025,.76,[x+.31*Math.sin(a),4.35,z+.31*Math.cos(a)],m.wood,"frame",6);
+    }
+    for (const y of [4.01,4.1,4.6,4.69])
+      meshCylinder(fittings,.37,.37,.045,[x,y,z],m.woodDark,"frame",6);
+    meshCylinder(fittings,.16,.39,.17,[x,4.79,z],m.wood,"frame",6);
+    meshCylinder(fittings,.35,.12,.145,[x,3.93,z],m.woodLight,"frame",6);
+    meshCylinder(fittings,.036,.056,.24,[x,3.74,z],m.brass,"frame");
+    meshCylinder(fittings,.08,.08,.09,[x,3.84,z],m.woodDark,"frame");
+  }
+  return fittings;
 }
 
 function buildInteriorHint(hall, mats) {
@@ -1457,6 +1575,12 @@ function buildInteriorHint(hall, mats) {
   hall.add(interior);
 
   // The altar is a spatial study. Its dimensions and carving are not surveyed.
+  for (const x of [-1.84,1.84]) for (const z of [-4.32,-3.42])
+    meshBox(interior,[.17,.49,.17],[x,.91,z],mats.wood,"frame");
+  for(let i=-6;i<=6;i++) {
+    meshBox(interior,[.31,2.76,.046],[i*.321,3.23,-4.58],i%3?mats.wood:mats.woodDark,"frame");
+  }
+  for(const y of [1.97,4.51,4.73]) meshBox(interior,[4.83,.123,.38],[0,y,-4.62],mats.woodEdge,"frame");
   meshBox(interior, [4.25, 0.22, 1.25], [0, 1.1, -3.88], mats.woodDark, "frame");
   meshBox(interior, [3.95, 0.12, 1.12], [0, 1.26, -3.88], mats.woodLight, "frame");
   meshBox(interior, [3.5, 0.42, 0.98], [0, 1.54, -3.82], mats.wood, "frame");

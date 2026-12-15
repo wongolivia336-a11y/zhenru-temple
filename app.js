@@ -25,7 +25,7 @@ const stages = [
     title: "重修之后，檐层与开间之变",
     description: "资料记载光绪年间改作双檐；开间范围仍有不同说法。",
     question: "研究推定",
-    detail: "半透明下檐与外扩柱列呈现一种研究说法，尺寸与节点待档案核验。",
+    detail: "下檐与外扩柱列呈现一种研究说法，尺寸与节点待档案核验。",
     shape: "清代双檐说 · 研究推定",
     source: 0,
     grade: "公开记载 + 研究文章推断"
@@ -50,7 +50,7 @@ const stages = [
     description: "现状延续了大修后的单檐形制。",
     question: "现状模型",
     detail: "柱网与屋面细部为程序几何；元代旧柱位置未作猜定。",
-    shape: "现状 · 修缮后的单檐形制",
+    shape: "单檐歇山 · 研究模型",
     source: 0,
     grade: "现状记录"
   }
@@ -188,12 +188,41 @@ const inspector = {
   link: document.querySelector("#inspectorLink")
 };
 
-let activeStage = 0;
+let activeStage = -1;
 let stageProgress = 0;
 let hallScene = null;
 let timelineSettleFrame = 0;
 
+const timelinePlay = document.getElementById("timelinePlay");
+function playState(playing) {
+  timelinePlay.setAttribute("aria-pressed",String(playing));
+  timelinePlay.title = playing ? "暂停年代变迁" : "播放年代变迁";
+  timelinePlay.setAttribute("aria-label", timelinePlay.title);
+}
+timelinePlay.addEventListener("click",()=>{
+  const playing=timelinePlay.getAttribute("aria-pressed")==="true";
+  stopTimelineSettle();
+  if(playing) return;
+  if (stageProgress>=3) setStage(0);
+  playState(true);
+  let from=stageProgress, start=performance.now();
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function advance(time) {
+    const t=Math.min(1,Math.max(0,(time-start-1900)/1150));
+    const to=Math.floor(from)+1;
+    if(t>0 && (!reduced||t===1)) setStage(from+(to-from)*t*t*(3-2*t));
+    if(t===1) {
+      if(to===3) return stopTimelineSettle();
+      from=to;
+      start=time;
+    }
+    timelineSettleFrame=requestAnimationFrame(advance);
+  }
+  timelineSettleFrame=requestAnimationFrame(advance);
+});
+
 function stopTimelineSettle() {
+  playState(false);
   if (timelineSettleFrame) cancelAnimationFrame(timelineSettleFrame);
   timelineSettleFrame = 0;
 }
@@ -223,6 +252,14 @@ function setStage(value) {
   const previousStage = activeStage;
   activeStage = Math.round(stageProgress);
   const stage = stages[activeStage];
+  if (stageSlider) {
+    stageSlider.value = String(stageProgress);
+    stageSlider.style.setProperty("--progress", String(stageProgress / (stages.length - 1) * 100) + "%");
+    stageSlider.setAttribute("aria-valuetext", stage.short);
+  }
+  hallScene?.setStage(stageProgress);
+  if (activeStage === previousStage) return;
+  document.getElementById("viewerFrame").dataset.epoch=String(activeStage);
   timelineButtons.forEach((button, buttonIndex) => {
     const selected = buttonIndex === activeStage;
     button.classList.toggle("is-active", selected);
@@ -236,14 +273,8 @@ function setStage(value) {
   stageFields.grade.textContent = stage.grade;
   stageFields.index.textContent = String(activeStage + 1).padStart(2, "0");
   stageFields.viewerShape.textContent = stage.shape;
-  if (stageSlider) {
-    stageSlider.value = String(stageProgress);
-    stageSlider.style.setProperty("--progress", String(stageProgress / (stages.length - 1) * 100) + "%");
-    stageSlider.setAttribute("aria-valuetext", stage.short);
-  }
   if (timelinePeriod) timelinePeriod.textContent = stage.period;
   if (timelineYear) timelineYear.textContent = stage.year;
-  if (hallScene) hallScene.setStage(stageProgress);
   if (ginkgoEra) ginkgoEra.textContent = ginkgoStageNotes[activeStage];
   const roofLab = document.querySelector("#roofLab");
   const reading = roofReadings[activeStage];
@@ -386,9 +417,58 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+const partToggle = document.getElementById("partToggle");
+function setPins(visible) {
+  document.getElementById("partPins").hidden=!visible;
+  partToggle.setAttribute("aria-pressed", String(visible));
+  document.getElementById("viewerFrame").classList.toggle("show-pins",visible);
+  hallScene?.invalidate();
+}
+partToggle.addEventListener("click",()=>{
+  if (!hallScene) return;
+  const visible = partToggle.getAttribute("aria-pressed")!=="true";
+  closeInspector();
+  setResearchOpen(false);
+  if (visible && document.getElementById("viewerFrame").dataset.view !== "outside") hallScene.setView("outside");
+  setPins(visible);
+});
+
+const fullView = document.getElementById("fullView");
+if (!document.fullscreenEnabled) fullView.hidden=true;
+fullView.addEventListener("click", async()=>{
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else {
+      await document.documentElement.requestFullscreen();
+      window.scrollTo({top:0,behavior:"instant"});
+    }
+  } catch {
+    fullView.title="浏览器已限制全屏";
+    fullView.setAttribute("aria-label", fullView.title);
+  }
+});
+document.addEventListener("fullscreenchange",()=>{
+  fullView.title=document.fullscreenElement ? "退出全屏" : "全屏观览";
+  fullView.setAttribute("aria-pressed",String(Boolean(document.fullscreenElement)));
+  fullView.setAttribute("aria-label", fullView.title);
+});
+const navLinks = [...document.querySelectorAll(".main-nav a")];
+function syncNav() {
+  const current=navLinks.filter(link=>document.querySelector(link.hash).getBoundingClientRect().top<innerHeight*.38).pop() || navLinks[0];
+  for (const link of navLinks) {
+    if (link===current) link.setAttribute("aria-current","location");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("scroll", syncNav, {passive:true});
+syncNav();
+
 document.querySelectorAll(".view-button[data-view]").forEach((button) => {
   button.addEventListener("click", () => {
     if (!hallScene) return;
+    closeInspector();
+    setResearchOpen(false);
+    setPins(false);
     hallScene.setView(button.dataset.view);
   });
 });
@@ -464,16 +544,21 @@ treeToggle?.addEventListener("click",()=>{
   treeEnabled=!treeEnabled;
   hallScene?.setTreeVisible(treeEnabled);
   treeToggle.setAttribute("aria-pressed",String(treeEnabled));
-  treeToggle.textContent=treeEnabled?"古树 · 显示":"古树 · 隐藏";
+  treeToggle.querySelector("span").textContent=treeEnabled?"银杏":"显示银杏";
 });
 seasonToggle?.addEventListener("click",()=>{
+  if(!treeEnabled) treeToggle.click();
   seasonMode=seasonMode==="autumn"?"spring":"autumn";
   hallScene?.setSeason(seasonMode);
   seasonToggle.setAttribute("aria-pressed",String(seasonMode==="autumn"));
-  seasonToggle.textContent=seasonMode==="autumn"?"秋色":"春绿";
+  seasonToggle.querySelector("span").textContent=seasonMode==="autumn"?"秋色":"春绿";
 });
 document.querySelector("#treeView")?.addEventListener("click",()=>{
   if(!hallScene)return;
+  if(!treeEnabled) treeToggle.click();
+  setPins(false);
+  closeInspector();
+  setResearchOpen(false);
   hallScene.setView("courtyard");
   document.querySelectorAll(".view-button[data-view]").forEach(button=>button.classList.remove("is-selected"));
   document.querySelector("#hallCanvas")?.focus({preventScroll:true});
@@ -495,6 +580,8 @@ document.querySelector("#cutawayToggle").addEventListener("click", (event) => {
 
 document.querySelector("#resetView").addEventListener("click", () => {
   if (!hallScene) return;
+  setPins(false);
+  closeInspector();
   hallScene.resetView();
   syncExplodeUI(0);
   if (zoomSlider) zoomSlider.value="100";
@@ -561,17 +648,17 @@ if ("IntersectionObserver" in window) {
   revealItems.forEach((item) => item.classList.add("is-visible"));
 }
 
-setStage(0);
+setStage(document.documentElement.classList.contains('viewer-only') ? 0 : 3);
 initEvidenceExperiences();
 initScrollLeaf();
 initGalleryMotion();
 
 function prepareWebGL2Context(canvas) {
-  // Prefer a lightweight context first; Three.js reuses this canvas context.
+  // Reuse the initial context. Preserve the transparent paper surround even without MSAA.
   const attempts = [
-    { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: "low-power", failIfMajorPerformanceCaveat: false },
-    { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: "default", failIfMajorPerformanceCaveat: false },
-    { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: false }
+    { alpha: true, antialias: true, depth: true, stencil: false, powerPreference: "default", failIfMajorPerformanceCaveat: false },
+    { alpha: true, antialias: false, depth: true, stencil: false, powerPreference: "default", failIfMajorPerformanceCaveat: false },
+    { alpha: true, antialias: false, depth: true, stencil: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: false }
   ];
   let lastError = null;
 
@@ -620,10 +707,13 @@ async function bootModel() {
       pins: pinElements,
       onPart: setObservation,
       onVisitZone: onVisitZoneChanged,
-      onReady: () => loading.classList.add("is-hidden")
+      onReady: () => {
+        loading.classList.add("is-hidden");
+        document.getElementById("enterVisit").disabled=false;
+      }
     });
     startupStage = "setting initial history stage";
-    hallScene.setStage(activeStage);
+    hallScene.setStage(stageProgress);
     hallScene.setSeason(seasonMode);
     hallScene.setTreeVisible(treeEnabled);
     hallScene.setExplosionFocus(focusSelect?.value||"all");
@@ -723,7 +813,7 @@ function onVisitZoneChanged(zone) {
   } else if(zone==="interior") {
     annotation.textContent="03 / THE MAIN HALL";
     title.textContent="从殿中重新感受空间的尺度。";
-    text.textContent="这是建筑研究性的室内空间。仅保留不带造像的祭台体量示意；陈设未经测绘或寺方核验，不代表真实原状。";
+    text.textContent="抬头看梁架与悬灯。灯具与供台的尺度、位置尚未通过实测或寺方核验，造像暂缺。";
     actions.hidden=true;
     if (presence.joined) presence.disconnect();
   } else {
@@ -743,16 +833,18 @@ function onVisitZoneChanged(zone) {
 function enterTemple() {
   if (!hallScene) {
     const enter=document.querySelector("#enterVisit");
-    if(enter)enter.textContent="三维空间正在准备…";
+    if(enter)enter.disabled=true;
     return;
   }
   // First-person visit intentionally starts from a present-day study phase.
   // It does not pretend the 1320 structure or the garden was measured.
+  stopTimelineSettle();
+  setPins(false);
   visitActive=true;
   setResearchOpen(false);
   closeInspector();
   setStage(3);
-  hallScene.resetView();
+  document.getElementById("resetView").click();
   hallScene.setView("walk");
   document.documentElement.classList.add("visit-mode");
   visitHud.hidden=false;
@@ -774,7 +866,7 @@ function leaveTemple({ openStudy=false }={}) {
   visitActive=false;
   presence.disconnect();
   quietAir.stop();
-  if(visitSound){visitSound.textContent="风声 · 关闭";visitSound.setAttribute("aria-pressed","false");}
+  syncSound();
   if(visitClockTimer)window.clearInterval(visitClockTimer);
   if(visitPoseTimer)window.clearInterval(visitPoseTimer);
   visitClockTimer=null;visitPoseTimer=null;
@@ -814,25 +906,34 @@ visitShare?.addEventListener("click",()=>{
   if(presence.joined)presence.disconnect();
   else if(visitZone!=="interior")presence.connect();
 });
-visitSound?.addEventListener("click",async()=>{
-  if(quietAir.playing) {
-    quietAir.stop();
-    visitSound.textContent="风声 · 关闭";
-    visitSound.setAttribute("aria-pressed","false");
-  }else{
-    const success=await quietAir.start();
-    visitSound.textContent=success?"风声 · 开启":"当前设备不支持音频";
-    visitSound.setAttribute("aria-pressed",String(success));
+const ambience=document.getElementById("ambience");
+function syncSound() {
+  const playing=quietAir.playing;
+  for(const button of [ambience,visitSound]) button.setAttribute("aria-pressed",String(playing));
+  visitSound.textContent=playing?"风声 · 开启":"风声 · 关闭";
+  ambience.title=playing?"关闭风声":"播放合成风声";
+  ambience.querySelector("span").textContent=playing?"静音":"听风";
+}
+for(const button of [ambience,visitSound]) button.addEventListener("click",async()=>{
+  if(quietAir.playing) quietAir.stop();
+  else if(!await quietAir.start()){
+    (button.querySelector("span") || button).textContent="音频不可用";
+    return;
   }
+  syncSound();
 });
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden&&quietAir.playing){
+  if(document.hidden){
+    stopTimelineSettle();
     quietAir.stop();
-    visitSound.textContent="风声 · 关闭";
-    visitSound.setAttribute("aria-pressed","false");
+    syncSound();
   }
 });
-window.addEventListener("pagehide",()=>{presence.disconnect();quietAir.stop();});
+window.addEventListener("pagehide",event=>{
+  presence.disconnect();
+  quietAir.stop();
+  if(!event.persisted) hallScene?.destroy();
+});
 window.addEventListener("keydown",(event)=>{
   if(event.key==="Escape"&&visitActive) {
     const inspector=document.querySelector("#componentInspector");
