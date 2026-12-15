@@ -7,6 +7,8 @@ on:
       - 'index.html'
       - 'app.js'
       - 'styles.css'
+      - 'hall-gallery.css'
+      - 'gallery-v18.css'
       - 'assets/courtyard-ink.svg'
       - 'reconstruction/ginkgo-study.js'
       - 'scripts/check-ginkgo-story.mjs'
@@ -25,7 +27,8 @@ on:
       - '.github/workflows/img2threejs-fidelity.yml'
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 cannot install its Chromium build on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +40,7 @@ jobs:
       - name: JavaScript syntax and geometry contracts
         run: |
           node --check hall-model.js
+          node --check reconstruction/surfaces.js
           node --check app.js
           node --check reconstruction/ginkgo-study.js
           node --check reconstruction/visit-courtyard.js
