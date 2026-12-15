@@ -161,78 +161,40 @@ export function populateDougongStudy(parent, xs, zs, materials) {
   return parent;
 }
 
-function faceGeometry(pointAt, uSteps, vSteps, courseCount, tileCount, isCap) {
-  const pos = [], inds = [];
-  // Separated, shallow curved tiles with actual side walls. Material color is not measured.
-  // Small deterministic staggering, not randomized aging/noise.
-  const firstV = 0.055;
-  const vSpan = (1 - firstV) / courseCount;
-  const uWidth = 2 / tileCount;
-  function p(u, v, height) {
-    const q = new THREE.Vector3(...pointAt(u, v));
-    const pu = new THREE.Vector3(...pointAt(Math.min(1, u + 0.001), v)).sub(q);
-    const pv = new THREE.Vector3(...pointAt(u, Math.min(1, v + 0.001))).sub(q);
-    const n = pu.cross(pv).normalize();
-    if (!Number.isFinite(n.x) || n.lengthSq() < 0.01) n.set(0, 1, 0);
-    if (n.y < 0) n.negate();
-    q.addScaledVector(n, height);
-    return q;
-  }
-  function pushQuad(a, b, c, d) { inds.push(a, c, b, b, c, d); }
-  // One body per tile: 6 cross-section x 3 longitudinal segments, closed edges.
-  for (let vIndex = 0; vIndex < courseCount; vIndex++) {
-    const v0 = firstV + vSpan * vIndex;
-    const v1 = Math.min(1.006, v0 + vSpan * 1.13);
-    for (let uIndex = 0; uIndex < tileCount + (isCap ? 1 : 0); uIndex++) {
-      const centerU = -1 + (uIndex + (isCap ? 0 : 0.5)) * uWidth;
-      const radiusU = uWidth * (isCap ? 0.185 : 0.46);
-      if (centerU < -1.001 || centerU > 1.001) continue;
+// Each course overlaps the next. The continuous roof patch beneath closes
+// the underside, so only the weather surface and the exposed lip need faces.
+function faceGeometry(pointAt, courses, bays, cap) {
+  const pos = [], colors = [], index = [];
+  const sections = cap ? 5 : 3;
+  const row = sections + 1;
+  for (let bay = 0; bay < bays; bay++) {
+    for (let course = 0; course < courses; course++) {
       const base = pos.length / 3;
-      const samplesAcross = uSteps + 1;
-      const samplesAlong = vSteps + 1;
-      const count = samplesAcross * samplesAlong;
-      const capAmp = isCap ? 0.060 : -0.034;
-      for (let level = 0; level < 2; level++) {
-        for (let iv = 0; iv <= vSteps; iv++) {
-          const tV = iv / vSteps;
-          const v = Math.min(1, v0 + (v1 - v0) * tV);
-          for (let iu = 0; iu <= uSteps; iu++) {
-            const tU = iu / uSteps;
-            const u = THREE.MathUtils.clamp(centerU + (2*tU-1)*radiusU, -1, 1);
-            const arch = Math.sin(Math.PI * tU) * capAmp;
-            const height = 0.040 + arch + (level === 0 ? 0.015 : -0.012);
-            const point = p(u, v, height);
-            pos.push(point.x, point.y, point.z);
-          }
+      const n = Math.sin((bay + 41) * 523 + course * 7841) * 3589;
+      const tone = 0.78 + (n - Math.floor(n)) * 0.36;
+      for (let edge = 0; edge <= 2; edge++) {
+        const v = (course + Math.min(edge, 1)) / courses;
+        for (let i = 0; i <= sections; i++) {
+          const t = i / sections;
+          const u = cap ? bay + 0.5 + (t - 0.5) * 0.49 : bay + t;
+          const [x,y,z] = pointAt(2 * u / bays - 1, v);
+          const rise = cap ? 0.032 + Math.sin(t * Math.PI) * 0.083 : 0.03 * Math.abs(2*t-1);
+          pos.push(x, y + rise + (edge === 1 ? 0.039 : 0.012), z);
+          const light = tone * (edge === 2 ? 0.31 : edge === 1 ? 1.16 : 0.78);
+          colors.push(light, light * 0.985, light * 0.965);
         }
       }
-      for (let iv = 0; iv < vSteps; iv++) for (let iu = 0; iu < uSteps; iu++) {
-        const a = base + iv*samplesAcross + iu;
-        const b = a + 1;
-        const c = a + samplesAcross;
-        const d = c + 1;
-        pushQuad(a, b, c, d);
-        const k = count;
-        pushQuad(d+k, c+k, b+k, a+k); // lower (winding reversed)
-      }
-      for (let iv = 0; iv < vSteps; iv++) {
-        const a = base + iv*samplesAcross;
-        const b = base + (iv+1)*samplesAcross;
-        pushQuad(a, a+count, b, b+count);
-        const e = a+uSteps, f = b+uSteps;
-        pushQuad(e, f, e+count, f+count);
-      }
-      for (let iu = 0; iu < uSteps; iu++) {
-        const a = base+iu, b = a+1;
-        pushQuad(a, b, a+count, b+count);
-        const e = base + vSteps*samplesAcross + iu;
-        pushQuad(e+1, e, e+1+count, e+count);
+      for (let i = 0; i < row * 2; i++) {
+        if (i % row === sections) continue;
+        const a = base + i, b = a + row;
+        index.push(a,b,a+1, a+1,b,b+1);
       }
     }
   }
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geom.setIndex(inds);
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geom.setIndex(index);
   geom.computeVertexNormals();
   return geom;
 }
@@ -248,10 +210,12 @@ export function addRoofTileStudy(skin, pointAt, materials, { bays = 22, courses 
   const coverMaterial = materials.roofSide.clone();
   coverMaterial.roughness = 0.93;
   coverMaterial.side = THREE.DoubleSide;
+  tileMaterial.vertexColors = coverMaterial.vertexColors = true;
   for (const isCap of [false, true]) {
-    const geom = faceGeometry(pointAt, 6, 2, courses, bays, isCap);
+    const geom = faceGeometry(pointAt, courses, bays, isCap);
     const mesh = tag(new THREE.Mesh(geom, isCap ? coverMaterial : tileMaterial), 'roof',
       `${label}/${isCap ? 'semi-circular-cover' : 'concave-pan'}-tiles`, TILE_STUDY);
+    mesh.castShadow = false;
     mesh.userData.tileCourses = courses;
     mesh.userData.tileBays = bays;
     skin.add(mesh);

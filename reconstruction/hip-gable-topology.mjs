@@ -10,8 +10,8 @@
 export function createHipGableStudy({
   width, depth, baseY, ridgeY, ridgeHalf,
   shoulderFraction = 0.58,
-  cornerLift = 0.29,
-  curvatureExponent = 1.12
+  cornerLift = 0.73,
+  curvatureExponent = 1.32
 }) {
   const halfW = width / 2, halfD = depth / 2;
   if (![halfW,halfD,baseY,ridgeY,ridgeHalf].every(Number.isFinite) ||
