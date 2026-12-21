@@ -3,6 +3,7 @@ import {structure,BAY} from './structure.js';
 import {u} from './light.js';
 import {environment,weather} from './court.js';
 import {cast} from './actors.js';
+import {reversePortrait,printStrip} from './develop.js';
 import {sound} from './sound.js';
 
 const id=k=>document.getElementById(k), body=document.body, canvas=id('scene'),panel=id('panel');
@@ -14,11 +15,13 @@ let camera,scene,renderer,hall,people,air,weatherFX;
 let time=0,dt=0,prev=0,drip=0,shake=0,foot=1,step=0;
 let raw=0,shutter=false,focus=false,returnMove=null,lens=false;
 let spokenUntil=0,latest='',negative='',caption='',markReady=false;
+const reel=[];
+let selected=0,markX=.5,markY=.5;
 let driver,scheduled,software=false,draws=0;
 let resolution=1,tick=0,drag=null,stickID=null,frameDur=0;
 
 const inHall=()=>run.phase==='corridor'||run.phase==='end';
-const playing=()=>!['opening','end','intro'].includes(run.phase)&&!panel.open;
+const playing=()=>!run.waiting&&!['opening','end','intro'].includes(run.phase)&&!panel.open;
 const put=(k,value)=>{if(id(k).textContent!==value)id(k).textContent=value};
 function say(str,t=4,who='阿禾'){
   put('spoken',str);put('who',who);spokenUntil=time+t;
@@ -73,13 +76,16 @@ function start(){
   stop();
   Object.assign(run,{phase:'court',walkIn:0,loops:0,shots:0,closed:false,marked:false,
     sinceLoop:50,distance:0,settle:0,said:false,turnHint:false,introTick:0,lastShotAt:-3,
-    stageTime:time,near:0,half:false});
+    stageTime:time,near:0,aligning:false,paired:false,matched:false,waiting:false,duel:false,atLoop:0,ending:null,guide:null,revealed:false});
   Object.assign(player,{x:0,z:32,yaw:0,pitch:.119});
   frameDur=0;step=0;shake=0;returnMove=null;shutter=false;
   hall.setFold(false,false);setLens(false);u.view.value=0;
-  latest=negative='';id('latest').hidden=true;markReady=false;body.classList.remove('title');
+  latest=negative='';reel.length=0;selected=0;body.classList.remove('matching','exposed','duel');
+  id('overlay').removeAttribute('src');id('shutter').getAnimations().forEach(a=>a.cancel());
+  id('panel').classList.remove('lab');id('count').hidden=true;
+  id('latest').hidden=true;markReady=false;body.classList.remove('title');
   audio.enable();audio.inside(0);audio.pause(false);
-  canvas.focus({preventScroll:true});say('进来吧。咱们还没拍过一张合照。',5.2);
+  put('moveLabel','移动');put('dragLabel','拖动环视');canvas.focus({preventScroll:true});say('进来吧。咱们还没拍过一张合照。',5.2);
 }
 function intro(){
   Object.assign(run,{phase:'intro',stageTime:time,oldX:player.x,oldZ:player.z,
@@ -90,13 +96,14 @@ function intro(){
 function enter(){
   run.phase='corridor';run.walkIn=1;run.stageTime=time;
   Object.assign(player,{x:4.35,z:5.32,yaw:.084,pitch:.04});
-  hall.setFold(true,true);stop();audio.flash();wash(.94,385);
-  say('这座殿，前后加起来也只有十三米。',4.8);
+  hall.setFold(true,true);stop();audio.click();wash(.81,300);
+  say('这座殿只有十三米深。先拍下这道月牙。',4.8);
 }
 function turn(){
   if(!playing())return;
-  const aim=inHall()&&run.loops>0&&run.marked&&player.z<.91&&Math.cos(player.yaw)>-.65;
-  let yaw=aim?Math.atan2(player.x-3.199,player.z-1.039):player.yaw+Math.PI;
+  if(run.aligning){say('左右平移，让两道月牙重合。',2.3);return}
+  const aim=inHall()&&run.paired&&run.loops>run.atLoop&&player.z<.47&&Math.cos(player.yaw)>-.65;
+  let yaw=aim?backYaw(player.x,player.z):player.yaw+Math.PI;
   if(inHall()&&run.marked&&!aim&&Math.cos(player.yaw)<0)yaw=.048;
   const d=Math.atan2(Math.sin(yaw-player.yaw),Math.cos(yaw-player.yaw));
   returnMove={yaw:player.yaw,shift:d,tilt:player.pitch,t:0,aim};
@@ -107,28 +114,130 @@ function act(kind){
   if(kind==='lens'){setLens(!lens);audio.frame(lens);}
   if(kind==='photo'){
     if(!lens){setLens(true);audio.frame(true);return;}
-    if(time-run.lastShotAt>.5)shutter=true;
+    if(time-run.lastShotAt>.43&&!returnMove){
+      if(inHall()&&run.paired&&!run.duel){say('别再按了。我听到你身后也有快门声。',2.5);return}
+      if(inHall()&&run.marked&&!run.paired&&!run.matched){
+        say(run.aligning?'先把两道月牙合成一道。':'往前走一跨，看看它还在不在。',2.7);return
+      }
+      if(inHall()&&!run.marked&&(!markReady||Math.cos(player.yaw)<.4)){
+        say('沿窗朝前看。等金色小框框住月牙再拍。',2.6);return;
+      }
+      shutter=true;
+    }
   }
   if(kind==='turn')turn();
 }
+
+const progress=()=>6.5-player.z+run.loops*BAY;
+function backYaw(x,z){
+  const a=Math.atan2(x-3.2,1.04-z);
+  const b=Math.atan2(x-4.50,5.16-z);
+  // Leave the crescent in the focus gate even on a narrow phone.
+  const limit=Math.atan(.70*camera.aspect*Math.tan(48*Math.PI/180));
+  return Math.PI-a+clamp((a-b)*.51,-limit,limit);
+}
+function addFrame(src,tag,caption,center){
+  const image=new Image();image.src=src;
+  reel.push({src,tag,caption,center,image});
+  selected=reel.length-1;latest=src;
+  id('thumb').src=src;id('latest').hidden=false;
+  id('count').hidden=false;
+  put('count','0'+reel.length);
+}
 function shot(){
-  shutter=false;run.shots++;run.lastShotAt=time;audio.flash();wash(.99,255);
-  latest=canvas.toDataURL('image/jpeg',.91);
-  id('thumb').src=latest;id('latest').hidden=false;
-  if(inHall()&&markReady){
-    if(!run.marked)negative=latest;
-    run.marked=true;run.markedAt=time;
-    caption='几根柱子上的缺口，连木纹都一模一样。';
-    say(!run.loops?'再往前走。前面那根柱子也有一道月牙。':
-      player.z<.73?'看住刚才那道月牙，慢慢退后。':'我认得这道月牙。走过它，再回头看。',4.7);
-  }else if(inHall()){
-    caption='墙在远处，脚下却反复踩到同一块砖。';
-    say(run.marked?'别让记住的那根柱子离开画面。':'靠窗一排柱子上，有一道月牙形的木疤。',3.2);
-  }else{
-    caption='院子里看过去，只有一扇门开着。';
-    say('镜头里还少一个人。',3);
+  shutter=false;run.lastShotAt=time;audio.flash();wash(.99,245);
+  const src=canvas.toDataURL('image/jpeg',.94);
+  if(!inHall()){
+    latest=src;id('thumb').src=latest;id('latest').hidden=false;
+    caption='雨院试拍。门里的人在等你。';say('等你进来，再换一卷胶片。',3.2);return;
+  }
+  run.shots++;
+  if(run.paired&&run.duel){
+    run.echoPrint=src;run.ending='caught';run.settle=time;run.phase='end';
+    run.trapX=player.x;run.trapZ=player.z;
+    Object.assign(player,{x:4.5,z:5.42,pitch:0,yaw:Math.atan2(4.5-run.trapX,5.42-run.trapZ)});
+    stop();focus=false;returnMove=null;audio.loop();
+    say('你终于肯替我站在这里了。',3.2,'门口的人');return;
+  }
+  if(!run.marked){
+    run.marked=true;negative=src;
+    run.guide={x:player.x,yaw:player.yaw,pitch:player.pitch,depth:progress(),mx:markX,my:markY,aspect:camera.aspect};
+    id('overlay').src=negative;
+    addFrame(src,progress().toFixed(1)+' m','第一张。她站在左手边的柱子后面。',markX);
+    say('再往前走一跨。你看，木疤也跟过来了。',3.9);
+  }else if(run.aligning&&run.matched){
+    run.aligning=false;run.paired=true;run.atLoop=run.loops;
+    run.waiting=true;run.developAt=time+1.32;stop();body.classList.remove('matching');
+    addFrame(src,progress().toFixed(1)+' m','第二张。前进了 5.1 米，木疤还在原来的地方。',markX);
+    say('就拍了两张，对吧？',2.1);
   }
 }
+function unexpected(){
+  run.waiting=false;run.revealed=true;body.classList.add('exposed');
+  addFrame(reversePortrait(renderer,scene,people,player,run,time),'— — m','这张是从我对面拍的。可我面前明明没有人。',.5);
+  audio.unknown();wash(.72,250);show('photo');
+  say('继续往前走。听见快门声，就回头。',4.3);
+}
+function register(){
+  const g=run.guide;
+  run.aligning=true;run.matched=false;run.slid=0;
+  player.z=6.5+run.loops*BAY-g.depth-BAY;
+  player.yaw=g.yaw;player.pitch=g.pitch;
+  returnMove=null;focus=false;
+  if(Math.abs(g.x-player.x)<.34)player.x=clamp(g.x+(g.x>4.4?-.49:.49),3.57,6.03);
+  run.origin=player.x;run.matchSince=time;shake=0;
+  stop();audio.click();
+  say('两道月牙，试试把它们合起来。',3.4);
+}
+function slide(amount){
+  if(!lens||run.matched)return;
+  const g=run.guide;
+  const prev=player.x;
+  player.x=clamp(player.x+amount,3.57,6.03);
+  if(Math.abs(player.x-g.x)<.062||(prev-g.x)*(player.x-g.x)<=0){
+    player.x=g.x;run.matched=true;audio.match();
+    say('重合了。再拍一次。',2.5);
+  }
+}
+function syncFilm(){
+  body.classList.toggle('matching',!!run.aligning&&lens);
+  if(run.aligning){
+    const g=run.guide,delta=player.x-g.x;
+    id('overlay').style.opacity=run.matched?.13:.46;
+    const aspect=camera.aspect;
+    id('overlay').style.width=100*g.aspect/aspect+'%';
+    put('correction',!lens?'举机':run.matched?'已重合':delta<0?'往右移  →':'←  往左移');
+    id('registration').style.setProperty('--dx',clamp(delta*65,-47,47)+'px');
+    id('registration').classList.toggle('fixed',run.matched);
+  }
+  const obj=people.visitor;
+  xy.copy(obj.position);xy.y+=1.52;xy.project(camera);
+  run.duel=run.phase==='corridor'&&run.paired&&obj.visible&&lens&&!run.closed&&!returnMove&&
+     xy.z>0&&xy.z<1&&Math.abs(xy.x)<.89&&Math.abs(xy.y)<.78;
+  body.classList.toggle('duel',!!run.duel);
+  if(run.duel){
+    id('other').style.left=(xy.x*.5+.5)*100+'%';
+    id('other').style.top=(.5-xy.y*.5)*100+'%';
+  }
+}
+function selectPhoto(n){
+  const frame=reel[n];selected=n;
+  const src=frame?.src||latest;
+  id('print').src=src;id('save').href=src;
+  put('caption',frame?.caption||caption);
+  put('frameName',frame?'底片  0'+(n+1)+'　 /　'+frame.tag:'雨院试拍');
+  put('tally',frame?'快门 0'+run.shots+'　·　底片 0'+reel.length:'');
+  id('strip').hidden=!frame;
+  for(let i=0;i<3;i++){
+    const b=id('negative'+i);b.hidden=!reel[i];
+    b.setAttribute('aria-pressed',String(i===n));
+    if(reel[i])b.querySelector('img').src=reel[i].src;
+  }
+  id('save').download='第四间_'+(frame?'底片0'+(n+1):'雨院试拍')+'.jpg';
+  id('print').getAnimations().forEach(a=>a.cancel());
+  if(n===2&&!reduce)id('print').animate([{filter:'grayscale(1) brightness(.08) blur(5px)'},{filter:'grayscale(.3) brightness(.8) blur(.6px)',offset:.63},{filter:'none'}],{duration:1250,fill:'both'});
+}
+
 function aimInFrame(){
   markReady=false;
   if(!inHall()||!lens||run.phase==='end'){id('lock').hidden=true;return}
@@ -143,7 +252,7 @@ function aimInFrame(){
     if(d>7.4||d<.39)continue;
     const rating=Math.hypot(xy.x,xy.y)+.038*d;
     if(rating>=best)continue;
-    best=rating;markReady=true;
+    best=rating;markReady=true;markX=xy.x*.5+.5;markY=.5-xy.y*.5;
     el.style.left=((xy.x*.5+.5)*innerWidth-box.left)+'px';
     el.style.top=((.5-.5*xy.y)*innerHeight-box.top)+'px';
     el.style.opacity=run.marked?.65:.93;
@@ -154,12 +263,14 @@ function loop(){
   // Adjacent geometry has the same 5.1 m period, so the fold is continuous.
   player.z+=BAY;run.loops++;run.sinceLoop=0;run.distance=0;focus=false;
   audio.loop();
-  if(run.loops===1)say('等一下。你身后那个……也是你吗？',4.6);
-  else if(run.loops===2)say(run.marked?'我还在原地。你却经过我三次了。':'柱子有一模一样的伤痕。拍一张试试。',4.3);
-  else if(run.loops%2)say(run.marked?'走过它，回身。让月牙留在画里。':'相机里，哪根柱子上有一道月牙？',4);
+  if(!run.marked)say('你又回到了这里。举机看看那根柱子。',3.8);
+  else if(run.paired){
+    audio.unknown();say('回头。看见他了吗？别拍他。',4.9);
+  }
 }
+
 function arrive(){
-  run.phase='end';run.closed=true;run.settle=time;player.z=-5.74;
+  run.phase='end';run.ending='free';run.closed=true;run.settle=time;player.z=-5.74;
   hall.setFold(true,false);
   stop();focus=false;returnMove=null;
   audio.knock(.11);say('嘘。墙那边有人。',2.6,'');
@@ -167,15 +278,35 @@ function arrive(){
   run.toWall=Math.atan2(Math.sin(-player.yaw),Math.cos(-player.yaw));
 }
 function finish(){
-  put('stats','循环 '+run.loops+' 次　·　留下 '+run.shots+' 张照片');
-  id('memory').href=negative;show('credits');
+  const caught=run.ending==='caught';
+  put('outcome',caught?'结局  02　·　留影':'结局  01　·　脱身');
+  put('endTitle',caught?'换你站在门口':'墙外有人');
+  put('lineOne',caught?'“阿禾，照片洗出来了吗？”':'“你说你靠着墙？”');
+  put('lineTwo',caught?'她没有回答。下一张照片里，你站在了门口。':'“可我这边，明明还有一条走廊。”');
+  put('stats','循环 '+run.loops+' 次　·　亲自拍摄 '+run.shots+' 张　·　多出 1 张');
+  put('retry','再选一次');
+  id('memory').href=negative;
+  if(reel.length===3&&reel.every(p=>p.image.naturalWidth))id('memory').href=printStrip(reel);
+  id('echoShot').hidden=!caught;
+  if(caught)id('echoShot').href=run.echoPrint;
+  show('credits');
 }
+function retry(){
+  closePanel();stop();returnMove=null;shake=0;run.shots=2;
+  Object.assign(run,{phase:'corridor',closed:false,ending:null,distance:0,sinceLoop:1});
+  Object.assign(player,{x:3.68,z:-1.35,pitch:0});
+  player.yaw=backYaw(player.x,player.z);
+  hall.setFold(true,true);setLens(true);focus=true;
+  say('你想把他留在照片里，还是自己走出去？',4.2);
+}
+
 function projectedMark(){
   xy.set(3.20,2.25,1.04).project(camera);
   return xy.z<1&&xy.z>0&&Math.abs(xy.x)<.78&&Math.abs(xy.y)<.68;
 }
 function look(dx,dy){
   if(!playing()||(!dx&&!dy))return;
+  if(run.aligning){slide(dx*2/innerWidth);return}
   focus=false;returnMove=null;
   const k=(lens?.76:1)*Math.min(.0072,3.55/innerHeight);
   player.yaw-=k*dx;player.pitch=clamp(player.pitch-k*dy,-1.31,1.34);
@@ -183,6 +314,12 @@ function look(dx,dy){
 function walk(){
   let move=(+keys.has('KeyW')-keys.has('KeyS'))-stick.y;
   let strafe=(+keys.has('KeyD')-keys.has('KeyA'))+stick.x;
+  if(run.waiting)return;
+  if(run.aligning){
+    slide(strafe*dt*.73);
+    if(move<-.4){run.aligning=false;run.matched=false;player.z+=.19;body.classList.remove('matching')}
+    return;
+  }
   const x1=player.x,z1=player.z;
   const speed=(inHall()?(lens?1.85:2.56):(lens?2.1:3.35))*(keys.has('ShiftLeft')?1.35:1);
   const s=speed*dt/Math.max(1,Math.hypot(move,strafe));
@@ -205,10 +342,10 @@ function walk(){
     x=clamp(x,3.57,6.03);z=Math.min(z,5.68);
     run.sinceLoop+=dt;
     if(!returnMove&&focus){
-      player.yaw=Math.atan2(x-3.199,z-1.039);
+      player.yaw=backYaw(x,z);
       player.pitch=Math.atan2(-.044,Math.hypot(x-3.2,z-1.04));
     }
-    const hold=run.loops>0&&run.marked&&lens&&z<.9&&Math.cos(player.yaw)<-.04&&projectedMark();
+    const hold=run.paired&&run.loops>run.atLoop&&lens&&z<.9&&Math.cos(player.yaw)<-.04&&projectedMark();
     if(hold){
       run.distance=Math.max(0,run.distance+z1-z);
       if(z< -3.85&&run.distance>1.07)run.closed=true;
@@ -219,9 +356,9 @@ function walk(){
     if(!run.closed&&z< -5.04)loop();
     if(run.closed&&z<=-5.74){arrive();return;}
     hall.setFold(true,!run.closed);
-    if(!run.half&&z<.45&&run.marked&&!run.loops){run.half=true;say('往前走，看看这条廊到底有多长。',3.1)}
-    if(!run.turnHint&&run.loops>0&&run.sinceLoop>5&&run.marked&&time-run.markedAt>7&&z<.6&&!hold){
-      run.turnHint=true;say('别往我这边走。看着它，慢慢退。',4.5);
+    if(run.marked&&!run.paired&&progress()-run.guide.depth>=BAY-.001){register();return}
+    if(!run.turnHint&&run.paired&&run.loops>run.atLoop&&run.sinceLoop>5&&!hold){
+      run.turnHint=true;say('把月牙留在画面里。倒着走。',4.2);
     }
   }
   const len=Math.hypot(player.x-x1,player.z-z1);
@@ -233,6 +370,7 @@ function walk(){
 }
 
 function update(){
+  if(run.waiting&&time>=run.developAt){unexpected();return}
   if(run.phase==='court'||run.phase==='corridor'){
     const spin=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
     const pitch=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
@@ -254,7 +392,9 @@ function update(){
     if(f>=1){enter();run.introTick=0}
   }else if(run.phase==='end'){
     let elapsed=time-run.settle;let f=smoothstep(elapsed,.42,reduce?.53:1.9);
-    player.yaw=run.angle+run.toWall*f;player.pitch=lerp(run.fromPitch,-.21,f);
+    if(run.ending!=='caught'){
+      player.yaw=run.angle+run.toWall*f;player.pitch=lerp(run.fromPitch,-.21,f);
+    }
     if(elapsed>2.8)finish();
   }
   if(time>spokenUntil)id('story').classList.remove('visible');
@@ -269,19 +409,32 @@ function tasks(){
     const depth=6.5-player.z+(run.closed?0:run.loops*BAY);
     put('depth','进深  '+depth.toFixed(1)+' / 13.0 m');
     id('depth').classList.toggle('over',depth>13);
-    const near=player.z<.83;
-    stage='第'+['一','二','三','四'][Math.min(run.loops,3)]+'间 · 又见月牙';
+    stage='第一间 · 取样';
     if(!run.marked){
-      task=run.loops===0?'沿着窗边，追上阿禾':'举起相机，寻找月牙形的木疤';
-      if(lens)task=markReady?'月牙入镜，按下快门':'让柱上的月牙进入取景框';
-    }else if(run.loops===0)task=Math.cos(player.yaw)<0?'回身，沿着窗往前走':'沿窗直走，越过下一根柱子';
-    else if(!lens)task='举起相机，别丢掉月牙';
-    else if(!near)task='向前走过月牙柱，再回身';
-    else if(focus||Math.cos(player.yaw)<-.04&&projectedMark())task='保持月牙入镜，慢慢后退';
-    else task='回身，看住刚才的月牙柱';
-    if(run.closed)task='再退一点……';
+      task=!lens?'举起相机，找柱上的月牙':markReady&&Math.cos(player.yaw)>.4?'月牙入镜，按下快门':'沿窗向前，让月牙进入取景框';
+    }else if(!run.paired){
+      stage='第二间 · 重影';
+      const d=clamp(run.guide.depth+BAY-progress(),0,BAY);
+      task=run.aligning?(!lens?'举起相机，对照第一张底片':run.matched?'已经重合，按下快门':'左右平移，叠合两道月牙'):(Math.cos(player.yaw)<0?'回身，继续沿窗直走':'沿窗直走，再走 '+d.toFixed(1)+' m');
+    }else if(run.waiting){
+      stage='第二间 · 重影';task='正在显影……';
+    }else{
+      stage=run.loops<=run.atLoop?'第三间 · 多出来的人':'第四间 · 回望';
+      if(!lens)task='举起相机，别丢掉月牙';
+      else if(run.loops<=run.atLoop)task=Math.cos(player.yaw)<0?'回身，继续往前走':'沿窗往前走，听快门声';
+      else if(!run.closed&&(focus||Math.cos(player.yaw)<-.04&&projectedMark()))task='保持月牙入镜，慢慢后退';
+      else task='回身，看住刚才的月牙柱';
+      if(run.closed)task='再退一点……';
+    }
+    put('camLabel',lens?'放下相机':'举起相机');
+    put('moveLabel',run.aligning?'平移底片':'移动');
+    put('dragLabel',run.aligning?'拖动对齐':'拖动环视');
   }
-  if(run.phase==='end'){stage='第三跨';task='到墙了。';}
+  if(run.phase==='end'){
+    stage=run.ending==='caught'?'留影':'第三跨';
+    task=run.ending==='caught'?'现在，你站在门口。':'到墙了。';
+  }
+
   put('chapter',stage);put('objective',task);
 }
 function render(draw){
@@ -295,7 +448,15 @@ function render(draw){
   const startFov=2*Math.atan(Math.tan(32*Math.PI/360)*Math.max(1,1.37/camera.aspect))*180/Math.PI;
   const fov=lerp(indoors?65+14*tall:68+11*tall,Math.min(85,startFov),far);
   const bob=shake*(indoors||run.phase==='court'?1:.1)*(1-.72*v);
-  camera.fov=fov-v*lerp(11,3,far);camera.updateProjectionMatrix();
+  camera.fov=fov-v*lerp(11,3,far);
+  if(focus||returnMove?.aim){
+    // Fit both the live photographer and the near post when turning around.
+    const halfAngle=Math.abs(backYaw(p.x,p.z)-Math.PI+Math.atan2(p.x-3.2,1.04-p.z));
+    const fit=Math.min(96,360/Math.PI*Math.atan(Math.tan(halfAngle)/(.70*camera.aspect)));
+    const k=focus?1:smoothstep(returnMove.t,0,reduce?.025:.54);
+    camera.fov=lerp(camera.fov,Math.max(camera.fov,fit),k);
+  }
+  camera.updateProjectionMatrix();
   const height=1.61+floor+.019*bob*Math.sin(raw*8.46);
   camera.position.set(p.x+.011*bob*Math.cos(raw*4.23),height,p.z);
   if(opening&&!reduce)camera.position.x+=.085*Math.sin(.236*time);
@@ -305,10 +466,10 @@ function render(draw){
   hall.roof.visible=p.z>6.52;
   people.position(time,run,player);
   weatherFX.dust.visible=indoors;weatherFX.shower.visible=p.z>5.8&&v<.99||Math.cos(p.yaw)<-.1&&v<.99;
-  aimInFrame();
+  aimInFrame();syncFilm();
   // Keep motion on the display clock even if the GPU is still working.
   // Never submit an unbounded queue of expensive reflection passes.
-  if(!draw&&!shutter)return;
+  if((!draw&&!shutter)||panel.open)return;
   if(scheduled){driver.deleteSync(scheduled);scheduled=null;}
   if((!indoors||Math.cos(p.yaw)<-.22)&&(draws%(opening?6:(software?3:1))===0||shutter))air.reflect();
   renderer.render(scene,camera);draws++;
@@ -337,22 +498,22 @@ function show(which){
   stop();audio.pause(true);
   for(const k of ['photo','guide','credits'])id(k).hidden=which!==k;
   id('close').hidden=which==='credits';
-  if(which==='photo'){
-    id('print').src=latest;id('save').href=latest;put('caption',caption);
-    put('frameName','底片　'+String(run.shots).padStart(2,'0'));
-  }
+  panel.classList.toggle('lab',which==='photo');
+  if(which==='photo')selectPhoto(selected);
   if(which==='guide'){
     id('hint').hidden=true;id('reveal').hidden=false;
     put('helpStage',inHall()?'迷廊':'雨院');
     put('back',run.phase==='opening'?'返回':'继续');
     put('hint',!inHall()?'朝正门走。脚下水声消失后，从中间的石阶和开着的门进入大殿。':
-    !run.marked?'经过第一根柱子时，举机寻找琥珀色的小方框。月牙留在框里就能按快门。已经错过的话，再往前走一次。':
-    !run.loops?'继续沿着窗直走，越过第二根柱子。注意取景框里的进深数字。':
-    '走过有月牙的柱子，举机后按回身。画面里再次出现月牙时，保持举机，按住 S 或向下推摇杆，退到墙边。');
-    id('restart').hidden=run.phase==='opening';
+    !run.marked?'举机沿着窗向前找月牙。看到金框就可以按快门。错过了可以在下一圈重试。':
+    !run.paired?'沿着窗往前走 5.1 米。等第一张照片叠在镜头上，按 A 或 D，或左右拖动，让两道月牙合拢后再拍。':
+    run.loops<=run.atLoop?'沿着窗继续走，直到快门自己响起来。':
+    '按 R 回身。让月牙留在取景框里，按住 S 或下拉摇杆退到墙边。也可以试试对着那个人按快门。');
   }
   panel.showModal();
 }
+for(let i=0;i<3;i++)id('negative'+i).onclick=()=>{selectPhoto(i);audio.click()};
+id('retry').onclick=retry;
 function closePanel(){if(panel.open)panel.close();audio.pause(false);prev=0;canvas.focus({preventScroll:true})}
 panel.addEventListener('cancel',e=>{e.preventDefault();if(run.phase!=='end')closePanel()});
 for(const k of ['close','back','putAway'])id(k).onclick=closePanel;
@@ -369,7 +530,16 @@ for(const k of ['start','again','restart'])id(k).onclick=start;
 for(const b of document.querySelectorAll('[data-act]'))b.onclick=()=>{act(b.dataset.act);canvas.focus({preventScroll:true})};
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  if(panel.open){if(e.code==='KeyH'&&run.phase!=='end')closePanel();return;}
+  if(panel.open){
+    if(e.code==='KeyH'&&run.phase!=='end')closePanel();
+    if(!id('photo').hidden){
+      if(e.code==='Enter'&&e.target.tagName!=='A'){e.preventDefault();closePanel()}
+      if(reel.length&&['ArrowLeft','ArrowRight'].includes(e.code)){
+        e.preventDefault();selectPhoto((selected+(e.code==='ArrowLeft'?-1:1)+reel.length)%reel.length);
+      }
+    }
+    return;
+  }
   if(e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
@@ -380,6 +550,7 @@ addEventListener('keydown',e=>{
   }
   if(!playing())return;
   keys.add(e.code);
+  if(e.code==='KeyP'&&latest){show('photo');return}
   if(e.code==='KeyF'||e.code==='Space')act('lens');
   if(e.code==='KeyR')act('turn');
   if(e.code==='Enter')act('photo');

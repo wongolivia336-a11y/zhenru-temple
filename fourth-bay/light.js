@@ -163,8 +163,13 @@ export const solid=new T.ShaderMaterial({
       lit+=.22*(pore-.56);
     }
     if(cloth){
-      float fold=.61+.40*S+.13*K+.11*stain+.032*pore;
-      lit=base*fold*(.92+.14*e);
+      float fold=.38+.59*S+.16*K+.15*stain+.051*pore;
+      float sheen=pow(1.-sat(dot(n,V)),3.);
+      lit=base*fold*(.88+.28*e)+(.023+.19*sheen)*(.15+.65*S+.55*e);
+      if(base.r<base.b*1.6)lit=mute(lit);
+    }
+    if(k==9.){
+      lit=base*(.42+.62*S+.18*K)+.22*pow(max(0.,dot(R,normalize(vec3(1.,1.,-.5)))),14.);
     }
     if(k==7.){
       float grainLine=noise2(vec2(770.*p.x,p.y*17.))+pore*.38;

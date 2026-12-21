@@ -31,13 +31,43 @@ export function figure(ghost=false){
   loft(core,[[1.341,.153,.1,0,.06],[1.37,.17,.103,0,.058],[1.421,.143,.127,0,.045],[1.44,.099,.084,0,.023]],yellow,.041);
   loft(core,[[1.39,.054,.062],[1.45,.049,.055,0,-.019],[1.496,.08,.08,0,-.024],[1.58,.087,.105,0,-.026],[1.65,.074,.086],[1.683,.027,.031]],skin);
   loft(core,[[1.282,.122,.064,.002,.065],[1.33,.129,.073,0,.062],[1.43,.109,.11,0,.03],[1.57,.105,.119,0,-.01],[1.632,.094,.108,0,-.013],[1.672,.069,.084,0,-.008],[1.694,.038,.042],[1.698,0,0]],hair,.044,32);
+  const seam=(path,r,mat)=>{
+    const curve=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)));
+    core.add(new T.Mesh(new T.TubeGeometry(curve,20,r,5),mat));
+  };
+  const button=(x,y,z,r,h,m)=>{
+    const part=meshCylinder(core,r,r,h,[x,y,z],m,'body',18);part.rotation.x=Math.PI/2;
+  };
+  const trim=paint(ghost?0x343532:0x936527,5);
+  for(const s of [-1,1]){
+    seam([[s*.087,1.413,.074],[s*.185,1.331,.117],[s*.164,1.273,.17],[s*.016,1.13,.145]],.004,trim);
+    seam([[s*.094,1.564,.045],[s*.12,1.461,.085],[s*.111,1.368,.07],[s*.113,1.337,.056]],.007,hair);
+  }
   if(ghost){
-    const alloy=paint(0x91918a,5);
+    const alloy=paint(0xbcbcb2,9),leather=paint(0x1d1e1b,9),glass=paint(0x0a0a09,9);
+    for(let i=0;i<6;i++)button(.019,1.29-i*.118,-.133-i*.006,.009,.015,leather);
+    seam([[-.028,1.35,-.115],[-.025,1.10,-.131],[-.025,.92,-.139],[-.025,.48,-.153]],.006,trim);
     meshBox(core,[.214,.125,.091],[0,1.528,-.161],shoe);
     meshBox(core,[.211,.018,.093],[0,1.595,-.161],alloy);
     meshBox(core,[.079,.026,.072],[0,1.614,-.163],pants);
-    for(const [r,d,mat] of [[.057,-.212,pants],[.052,-.236,alloy],[.044,-.241,shoe]]){
-      const lens=meshCylinder(core,r,r,.031,[0,1.525,d],mat,'camera',24);lens.rotation.x=Math.PI/2;
+    for(const [r,d,mat] of [[.058,-.202,alloy],[.056,-.209,leather],[.054,-.214,alloy],[.053,-.218,leather],[.052,-.226,alloy],[.051,-.229,leather],[.047,-.234,alloy],[.045,-.237,leather],[.035,-.239,glass],[.03,-.24,leather],[.029,-.241,glass]]){
+      const lens=meshCylinder(core,r,r,.031,[0,1.525,d],mat,'camera',48);lens.rotation.x=Math.PI/2;
+    }
+    for(let i=0;i<21;i++){
+      const a=i*2*Math.PI/21;
+      button(.041*Math.cos(a),1.525+.041*Math.sin(a),-.2535,.00093,.002,alloy);
+    }
+    meshBox(core,[.056,.021,.006],[0,1.612,-.202],alloy);
+    meshBox(core,[.039,.015,.009],[0,1.612,-.205],glass);
+    for(let s of [-1,1]){
+      meshCylinder(core,.018,.018,.017,[s*.069,1.611,-.164],alloy,'dial',18);
+      seam([[.101*s,1.513,-.17],[.129*s,1.352,-.172],[.101*s,1.146,-.21],[0,1.078,-.215]],.006,leather);
+    }
+    meshBox(core,[.034,.018,.015],[.064,1.56,-.212],alloy);
+    meshBox(core,[.03,.013,.025],[-.071,1.61,-.175],alloy);
+    for(const [x,y,r] of [[-.015,1.541,.006],[-.007,1.533,.002],[.019,1.511,.003]]){
+      const dot=new T.Mesh(new T.SphereGeometry(r,8,5),paint(0xf7f4e7,5));
+      dot.position.set(x,y,-.258);core.add(dot);
     }
     for(const s of [-1,1]){
       const arm=(a,b,r1,r2,mat)=>{
@@ -47,8 +77,17 @@ export function figure(ghost=false){
       };
       const elbow=[.215*s,1.151,-.229];
       arm([.147*s,1.346,-.018],elbow,.092,.076,yellow);
-      arm(elbow,[.102*s,1.464,-.186],.079,.052,shade);
-      for(const [pos,size,mat] of [[elbow,[.076,.074,.078],yellow],[[.101*s,1.513,-.18],[.04,.069,.042],skin]]){
+      loft(core,[[1.085,.026,.031,s*.215,-.222],[1.1,.064,.063,s*.215,-.22],[1.16,.088,.087,s*.214,-.225],[1.179,.084,.081,s*.214,-.223],[1.204,.09,.085,s*.208,-.225],[1.216,.077,.078,s*.202,-.22],[1.24,.08,.081,s*.196,-.214],[1.335,.071,.071,s*.15,-.202],[1.396,.064,.067,s*.135,-.198],[1.417,.059,.056,s*.132,-.19],[1.428,.064,.06,s*.123,-.182],[1.447,.048,.048,s*.12,-.18]],shade,.053,26);
+      arm([.124*s,1.426,-.184],[.113*s,1.466,-.185],.054,.047,yellow);
+      arm([.113*s,1.454,-.181],[.113*s,1.526,-.183],.04,.028,skin);
+      for(let i=0;i<4;i++){
+        const finger=new T.Mesh(new T.SphereGeometry(1,15,9),skin);
+        finger.scale.set(.034-i*.0025,.0104,.013);
+        finger.rotation.z=.22*s;
+        finger.position.set((.093+i*.003)*s,1.556-.021*i-(s<0?.006:0),-.211);
+        core.add(finger);
+      }
+      for(const [pos,size,mat] of [[[.116*s,1.522,-.182],[.026,.046,.032],skin]]){
         const joint=new T.Mesh(new T.SphereGeometry(1,12,8),mat);
         joint.position.set(...pos);joint.scale.set(...size);core.add(joint);
       }
@@ -102,19 +141,36 @@ export function cast(scene){
       for(let j=0;j<repeats.length;j++){
         let obj=repeats[j],z=.48-j*5.1;
         let shift=T.MathUtils.smoothstep(forward-j,-.52,.014);
-        obj.visible=!closed&&player.z>z+.38&&shift<.999&&j<2+(player.z<1.4?1:0);
+        obj.visible=!closed&&player.z>z+.38&&shift<.999&&
+          (j===0||(!run.marked&&player.z<1.4&&j===1))&&!run.paired;
         obj.position.set(3.045+.045*Math.sin(t*1.93+j)-shift*.99,.684,z);
         obj.rotation.y=.19+shift*.88;
         obj.children[0].position.y=.006*Math.cos(t*2+j);
         obj.children[0].rotation.y=.072*Math.sin(t*1.5+j);
       }
-      if(loops>0&&!closed){
+      if(run.paired&&loops>run.atLoop&&!closed){
         const a=Math.min(1,run.sinceLoop/6);
-        past.person.visible=true;past.person.position.set(4.88,.681,5.94-.87*a);
-        past.person.rotation.y=.13;past.pose(t,0);
+        past.person.visible=true;past.person.position.set(4.5,.681,5.64-.87*a);
+        past.person.rotation.y=Math.atan2(4.5-player.x,past.person.position.z-player.z);past.pose(t,0);
+        if(run.ending==='caught'){
+          past.person.position.set(run.trapX,.681,run.trapZ);past.person.rotation.y=Math.PI;
+          main.visible=true;main.position.set(run.trapX+.44,.681,run.trapZ-.38);main.rotation.y=.32;
+        }
       }
     }
   }
-  return {position};
+  // The returned frame is exposed from a second physical camera in this aisle.
+  function poseForReturn(player,t){
+    repeats.forEach(o=>o.visible=false);
+    past.person.visible=lead.person.visible=true;
+    past.person.position.set(player.x,.681,player.z);
+    past.person.rotation.y=.065;
+    const side=player.x>5.61?-1:1;
+    lead.person.position.set(player.x+.365*side,.681,player.z+.425);
+    lead.person.rotation.y=Math.PI+.2*side;
+    lead.pose(t,0);past.pose(t,0);
+    return side;
+  }
+  return {position,poseForReturn,visitor:past.person};
 }
 

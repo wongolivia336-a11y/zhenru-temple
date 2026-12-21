@@ -49,6 +49,11 @@ export function sound(){
   return {enable,inside,step,knock,pause(v){if(ctx)out.gain.setTargetAtTime(muted?0:v?.15:.64,ctx.currentTime,.095)},
     toggle(){muted=!muted;if(ctx)out.gain.setTargetAtTime(muted?0:.64,ctx.currentTime,.073);return !muted},
     flash(){ping(2600,.35,.063,0,.12,true);ping(654,.056,.08,.009);ping(1610,.27,.055,.101,0,true);ping(220,.038,.124,.11)},
+    match(){ping(980,.053,.19);ping(1620,.042,.24,.079)},
+    unknown(){
+      ping(1860,.34,.094,0,-.74,true);ping(590,.082,.27,.14,-.55,true);
+      ping(1230,.153,.105,.16,-.65,true);ping(87,.14,1.73,.13);ping(243,.06,1.83,.28,.58);
+    },
     frame(open){ping(open?670:381,.048,.122);ping(1122,.11,.135,.02,0,true)},
     loop(){ping(72,.11,1.37);ping(149,.029,1.81,.1,.5);ping(341,.023,.35,.34,-.38)},
     click(){ping(930,.052,.17)},drip(){let p=Math.random()*2-1;ping(620+Math.random()*350,.010,.106,0,p);ping(3800,.045,.082,.013,p,true)}};

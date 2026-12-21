@@ -19,6 +19,6 @@ const html=read('index.html')
   .replace(/<script type="importmap">.*?<\/script>/s,()=>'<!--\n'+licenses+'\n-->')
   .replace('<script type="module" src="game.js"></script>',()=>'<script>'+src+'</script>');
 if(!html.includes(data)||html.includes('src="game.js"')||html.includes('href="ui.css"'))throw Error('Verify the bundle inputs');
-const dest=process.argv[2]||'第四间_雨院与月牙柱.html';
+const dest=process.argv[2]||'第四间_第三张底片.html';
 writeFileSync(dest,html);
 console.log(dest,Buffer.byteLength(html),'bytes');

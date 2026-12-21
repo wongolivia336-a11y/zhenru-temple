@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#101110">
-<title>第四间 · 真如寺</title>
+<title>第四间 · 第三张底片</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="ui.css">
 <script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js"}}</script>
@@ -12,11 +12,14 @@
 <body class="title loading">
 <main id="screen">
 <canvas id="scene" tabindex="0" aria-label="真如寺第一人称空间解谜"></canvas>
+<img id="overlay" alt="" draggable="false">
 <div class="edge"></div>
 <div id="film"><div id="safe"><i></i><i></i><i></i><i></i><div id="reticle"></div><div id="lock" hidden></div><div id="stock">黑白负片 <b>400</b></div><div id="depth" hidden></div><div id="expose">1 / 125　F 2.8</div></div></div>
+<div id="registration"><span>01</span><div><b></b></div><span>02</span><small id="correction"></small></div>
+<div id="other"><i></i></div>
 <div id="shutter"></div>
 <div id="opening">
- <div class="kicker">真如寺 <span></span> 错位的中心</div>
+ <div class="kicker">真如寺 <span></span> 第三张底片</div>
  <h1>第四间</h1>
  <button id="start" disabled><span id="startTxt">正在显影</span><i></i></button>
 </div>
@@ -28,12 +31,12 @@
 </div>
 <div id="story" class="ingame" aria-live="polite"><span id="who"></span><span id="spoken"></span></div>
 <div id="instructions" class="desk ingame">
- <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
- <span>拖动环视</span><button data-act="lens"><kbd>F</kbd> <span id="camLabel">举起相机</span></button>
+ <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="moveLabel">移动</span></span>
+ <span id="dragLabel">拖动环视</span><button data-act="lens"><kbd>F</kbd> <span id="camLabel">举起相机</span></button>
  <button data-act="turn"><kbd>R</kbd> 回身</button>
  <button data-act="photo" class="photobtn"><kbd>↵</kbd> 快门</button>
 </div>
-<button id="latest" class="ingame" hidden title="查看照片"><img id="thumb" alt="查看刚才的照片"></button>
+<button id="latest" class="ingame" hidden title="底片夹 (P)"><img id="thumb" alt="查看照片"><span id="count" hidden></span></button>
 <div class="touch ingame" id="stick"><i></i></div>
 <div class="touch ingame" id="actions">
  <button data-act="turn" aria-label="回身"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>回身</button>
@@ -49,6 +52,7 @@
    <p><strong>W A S D</strong>移动　·　按住鼠标拖动环视</p>
    <p><strong>方向键</strong>调整视角　·　<strong>R</strong>回身</p>
    <p><strong>F / 空格</strong>切换相机　·　<strong>左键 / 回车</strong>拍照</p>
+   <p><strong>A / D</strong>重影时平移　·　<strong>P</strong>翻看底片</p>
   </div>
   <div class="touch"><p>左下摇杆移动，拖动画面环视。右下角举机、回身，按白色快门拍照。横屏可以看得更宽。</p></div>
   <button class="reveal" id="reveal">给我一点提示</button><p id="hint" hidden></p>
@@ -56,17 +60,23 @@
   <div class="links"><button id="back">继续</button><button id="restart">从雨院重新开始</button></div>
  </section>
  <section id="photo" hidden>
-  <p class="eyebrow" id="frameName"></p>
-  <img id="print" alt="在游戏中拍到的照片">
+  <p class="eyebrow" id="tally"></p>
+  <div id="paper"><img id="print" alt="在游戏中拍到的照片"><div id="frameName"></div></div>
+  <div id="strip">
+   <button id="negative0"><img alt="">01</button>
+   <button id="negative1"><img alt="">02</button>
+   <button id="negative2"><img alt="">03</button>
+  </div>
   <p id="caption"></p><div class="links"><button id="putAway">收起</button><a id="save" download="第四间.jpg">保存照片 ↓</a></div>
  </section>
  <section id="credits" hidden>
-  <p class="eyebrow">第一关　·　已通过</p><h2>墙外有人</h2>
-  <p>“你说你靠着墙？”</p><p>“可我这边，明明还有一条走廊。”</p>
+  <p class="eyebrow" id="outcome"></p><h2 id="endTitle"></h2>
+  <p id="lineOne"></p><p id="lineTwo"></p>
   <div class="scale"><span>5.3 m</span><span>5.1 m</span><span>2.6 m</span></div>
-  <p class="fine">真如寺大殿前后共三跨。最后一跨只有前两跨约一半深。你把木疤留在取景框里，走完了这段被重复的路。</p>
+  <p class="fine">真如寺大殿进深约十三米。你走了两次的中间一跨有 5.1 米，最后一跨却只剩 2.6 米。</p>
   <p class="fine" id="stats"></p>
-  <div class="links"><button id="again">再走一次</button><a id="memory" download="第四间_月牙木疤.jpg">保存木疤照片 ↓</a></div>
+  <div class="links"><button id="retry">再选一次</button><button id="again">从头开始</button><a id="memory" download="第四间_三张底片.jpg">保存三联照 ↓</a></div>
+  <a id="echoShot" download="第四间_对面的人.jpg" hidden>保存最后一次快门 ↓</a>
  </section>
 </dialog>
 </main>
