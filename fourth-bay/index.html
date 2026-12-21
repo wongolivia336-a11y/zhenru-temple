@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#101110">
+<title>第四间 · 真如寺</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ui.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js"}}</script>
+</head>
+<body class="title loading">
+<main id="screen">
+<canvas id="scene" tabindex="0" aria-label="真如寺第一人称空间解谜"></canvas>
+<div class="edge"></div>
+<div id="film"><div id="safe"><i></i><i></i><i></i><i></i><div id="reticle"></div><div id="lock" hidden></div><div id="stock">黑白负片 <b>400</b></div><div id="depth" hidden></div><div id="expose">1 / 125　F 2.8</div></div></div>
+<div id="shutter"></div>
+<div id="opening">
+ <div class="kicker">真如寺 <span></span> 错位的中心</div>
+ <h1>第四间</h1>
+ <button id="start" disabled><span id="startTxt">正在显影</span><i></i></button>
+</div>
+<div id="status" class="ingame"><div class="chapter" id="chapter">雨院</div><div id="objective"></div></div>
+<div id="options">
+ <button id="volume" title="开关声音" aria-label="关闭声音" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg></button>
+ <button id="help" aria-label="玩法和提示" title="玩法和提示 (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
+ <button id="full" aria-label="切换全屏" title="切换全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+</div>
+<div id="story" class="ingame" aria-live="polite"><span id="who"></span><span id="spoken"></span></div>
+<div id="instructions" class="desk ingame">
+ <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
+ <span>拖动环视</span><button data-act="lens"><kbd>F</kbd> <span id="camLabel">举起相机</span></button>
+ <button data-act="turn"><kbd>R</kbd> 回身</button>
+ <button data-act="photo" class="photobtn"><kbd>↵</kbd> 快门</button>
+</div>
+<button id="latest" class="ingame" hidden title="查看照片"><img id="thumb" alt="查看刚才的照片"></button>
+<div class="touch ingame" id="stick"><i></i></div>
+<div class="touch ingame" id="actions">
+ <button data-act="turn" aria-label="回身"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>回身</button>
+ <button data-act="lens" id="lensbtn" aria-label="举起或放下相机"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><span id="pick">举机</span></button>
+ <button data-act="photo" class="photobtn" aria-label="按快门"><i></i></button>
+</div>
+<div id="fault" hidden></div>
+<dialog id="panel"><button class="cross" aria-label="关闭" id="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+ <section id="guide">
+  <p class="eyebrow" id="helpStage"></p>
+  <h2>如何走进第四间</h2>
+  <div class="desk">
+   <p><strong>W A S D</strong>移动　·　按住鼠标拖动环视</p>
+   <p><strong>方向键</strong>调整视角　·　<strong>R</strong>回身</p>
+   <p><strong>F / 空格</strong>切换相机　·　<strong>左键 / 回车</strong>拍照</p>
+  </div>
+  <div class="touch"><p>左下摇杆移动，拖动画面环视。右下角举机、回身，按白色快门拍照。横屏可以看得更宽。</p></div>
+  <button class="reveal" id="reveal">给我一点提示</button><p id="hint" hidden></p>
+  <p class="fine">大殿沿用《一殿三时》的研究模型，未经现场实测。月牙木疤、侧窗和重复柱廊为剧情虚构。</p>
+  <div class="links"><button id="back">继续</button><button id="restart">从雨院重新开始</button></div>
+ </section>
+ <section id="photo" hidden>
+  <p class="eyebrow" id="frameName"></p>
+  <img id="print" alt="在游戏中拍到的照片">
+  <p id="caption"></p><div class="links"><button id="putAway">收起</button><a id="save" download="第四间.jpg">保存照片 ↓</a></div>
+ </section>
+ <section id="credits" hidden>
+  <p class="eyebrow">第一关　·　已通过</p><h2>墙外有人</h2>
+  <p>“你说你靠着墙？”</p><p>“可我这边，明明还有一条走廊。”</p>
+  <div class="scale"><span>5.3 m</span><span>5.1 m</span><span>2.6 m</span></div>
+  <p class="fine">真如寺大殿前后共三跨。最后一跨只有前两跨约一半深。你把木疤留在取景框里，走完了这段被重复的路。</p>
+  <p class="fine" id="stats"></p>
+  <div class="links"><button id="again">再走一次</button><a id="memory" download="第四间_月牙木疤.jpg">保存木疤照片 ↓</a></div>
+ </section>
+</dialog>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
