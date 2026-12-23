@@ -48,6 +48,26 @@ export function sound(){
   }
   return {enable,inside,step,knock,pause(v){if(ctx)out.gain.setTargetAtTime(muted?0:v?.15:.64,ctx.currentTime,.095)},
     toggle(){muted=!muted;if(ctx)out.gain.setTargetAtTime(muted?0:.64,ctx.currentTime,.073);return !muted},
+    // Timber under load, a short metallic tail, then a very dry latch.
+    bend(dir){
+      ping(113,.063,.45,0,-.36*dir);ping(460,.17,.62,0,-.63*dir,true);
+      ping(239,.039,.26,.117,-.09*dir);ping(1790,.141,.27,.186,.61*dir,true);
+      ping(938,.024,.41,.27,.54*dir);ping(501,.031,.54,.32,.38*dir);
+    },
+    latch(){
+      ping(59,.177,1.52);ping(127,.1,.51);ping(1330,.27,.171,0,.1,true);
+      ping(224,.058,1.38,.064,-.39);ping(445,.048,1.59,.074,.44);
+    },
+    sting(){
+      ping(128,.129,.45);ping(4110,.19,.114,.019,.52,true);
+      ping(513,.073,.44,.026,.22);ping(1080,.035,1.04,.031,.31);
+      ping(96,.114,.95,.28,-.39);ping(263,.053,.71,.33,-.12);
+    },
+    pair(foot){
+      ping(133,.076,.23,0,foot*.31);ping(1290,.195,.19,.007,-.36,true);
+      ping(194,.052,.19,.194,-foot*.31);ping(1730,.131,.22,.206,.49,true);
+    },
+    miss(){ping(188,.09,.21);ping(602,.122,.24,0,.13,true);ping(90,.029,.65,.18,-.68)},
     flash(){ping(2600,.35,.063,0,.12,true);ping(654,.056,.08,.009);ping(1610,.27,.055,.101,0,true);ping(220,.038,.124,.11)},
     match(){ping(980,.053,.19);ping(1620,.042,.24,.079)},
     unknown(){

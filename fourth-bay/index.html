@@ -20,6 +20,8 @@
 <div id="registration"><span>一</span><div><b></b></div><span>二</span><small id="correction"></small></div>
 <div id="other"><i></i></div>
 <div id="shutter"></div>
+<div id="blade" aria-hidden="true"></div>
+<div id="locator" hidden></div>
 <div id="opening">
  <div class="wash"></div>
  <div class="mast">
@@ -45,10 +47,12 @@
 <div class="touch ingame" id="stick" aria-label="拖动摇杆行走"><i></i></div>
 <div class="ingame" id="actions">
  <button id="stride" data-act="stride"><span id="strideTxt">前行</span><kbd id="strideKey">W</kbd></button>
- <button data-act="left" hidden><span>左移</span><kbd>A</kbd></button>
- <button data-act="right" hidden><span>右移</span><kbd>D</kbd></button>
+ <button data-act="reverse" hidden><span>退步</span><kbd>S</kbd></button>
+ <button data-act="left" hidden><span id="goLeft">左移</span><kbd>A</kbd></button>
+ <button data-act="right" hidden><span id="goRight">右移</span><kbd>D</kbd></button>
  <button data-act="turn" id="turnBtn" aria-label="回身"><span>回身</span><kbd>R</kbd></button>
  <button data-act="lens" id="lensbtn" aria-label="举起或放下相机"><span id="pick">举机</span><kbd>F</kbd></button>
+ <button data-act="knock" id="knock" hidden><span id="knockTxt">叩墙</span><kbd>E</kbd></button>
  <button data-act="photo" id="fire" class="photobtn" aria-label="按快门"><span>快门</span><kbd>↵</kbd></button>
 </div>
 <div id="fault" hidden></div>
@@ -71,8 +75,9 @@
    <p><strong>拍照</strong>先举机，再点快门。点小照片翻看。</p>
    <p><strong>重影</strong>左右拖动，叠合两道月牙。</p>
   </div>
+  <p id="foldHelp" hidden><strong>倒廊</strong>左右旋转廊道。举机切换机关。每次前行或退步移动一段，停下后可叩墙。</p>
   <button class="reveal" id="reveal">求一条线索</button><p id="hint" hidden></p>
-  <p class="fine">大殿取自真如寺《一殿三时》研究模型，未经现场实测。月牙木疤、侧窗与重复柱廊均为剧情虚构。</p>
+  <p class="fine">大殿取自真如寺《一殿三时》研究模型，未经现场实测。月牙、侧窗、倒廊与人物均为虚构。</p>
   <div class="links"><button id="back">继续</button><button id="restart">回到雨院</button></div>
  </section>
  <section id="photo" hidden>
@@ -89,9 +94,9 @@
   <p class="eyebrow" id="outcome"></p><h2 id="endTitle"></h2>
   <p id="lineOne"></p><p id="lineTwo"></p>
   <div class="scale"><span>5.3 m</span><span>5.1 m</span><span>2.6 m</span></div>
-  <p class="fine">真如寺大殿进深约十三米。你走了两次的中间一跨有 5.1 米，最后一跨却只剩 2.6 米。</p>
+  <p class="fine">按研究模型，从前檐到后墙约十三米。再走一次中间的长跨，就错过了只有 2.6 米的后跨。</p>
   <p class="fine" id="stats"></p>
-  <div class="links"><button id="retry">再选一次</button><button id="again">从头开始</button><a id="memory" download="第四间_三张底片.jpg">保存三联照</a></div>
+  <div class="links"><button id="retry">再选一次</button><button id="reenter">重走倒廊</button><button id="again">回到雨院</button><a id="memory" download="第四间_三张底片.jpg">保存三联照</a></div>
   <a id="echoShot" download="第四间_对面的人.jpg" hidden>保存最后一张照片</a>
  </section>
 </dialog>

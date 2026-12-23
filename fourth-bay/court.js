@@ -30,6 +30,17 @@ export function environment(scene,cam,rend,plate,software=false){
     new T.ShaderMaterial({uniforms:u,vertexShader:vertex,
     fragmentShader:atmosphere+`
       uniform sampler2D mirror;
+      uniform float home;
+      float sole(vec2 p,float side){
+        float n=floor((p.y-9.42)/.54);
+        float stepSide=mod(n,2.)*2.-1.;
+        vec2 q=p-vec2(side*(.39+.042*sin(n*.73+side))+stepSide*.086,9.68+n*.54+side*.074);
+        q.x+=q.y*stepSide*.19;
+        float toe=length((q+vec2(0.,.047))*vec2(19.,12.));
+        float heel=length((q-vec2(0.,.078))*vec2(24.,19.));
+        float shoe=1.-smoothstep(.84,1.06,min(toe,heel)+.27*(noise2(90.*p)-.5));
+        return shoe*step(.5,n)*(1.-step(14.,n))*smoothstep(n-1.,n+1.,home*18.);
+      }
       uniform vec2 resolution;
       float ripple(vec2 p){
         vec2 i=floor(p);vec2 q=fract(p);
@@ -66,6 +77,10 @@ export function environment(scene,cam,rend,plate,software=false){
         float oc=length(max(abs(p)-vec2(7.51,7.42),vec2(0.)));
         oc=min(oc,length(max(abs(p)-vec2(2.39,9.08),vec2(0.))));
         col*=.39+.61*smoothstep(.0,1.8,oc);
+        if(home>0.&&abs(p.x)<.86&&p.y<18.){
+          float feet=sole(p,1.)+sole(p,-1.);
+          col=mix(col,vec3(.59,.505,.374)*(.64+.36*fine),feet*.87);
+        }
         col=mix(col,outside(normalize(P-cameraPosition)),smoothstep(18.,44.,D));
         col=mix(col,vec3(.136+.056*fine)*(.17+.83*edge)*(.44+.56*level),view*.81);
         gl_FragColor=vec4(mute(col)+.026*grain(),1.);

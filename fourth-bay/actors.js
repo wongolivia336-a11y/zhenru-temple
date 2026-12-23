@@ -129,6 +129,10 @@ export function cast(scene){
     let main=lead.person;
     past.person.visible=false;
     repeats.forEach(o=>o.visible=false);
+    if(run.ending==='together'){
+      main.visible=true;main.position.set(.46,.015,9.83);main.rotation.y=.4;
+      return;
+    }
     if(!['corridor','end'].includes(phase)){
       let p=T.MathUtils.smoothstep(13.65-player.z,0,5.9);
       let last=T.MathUtils.smoothstep(walkIn,0,1);
@@ -171,6 +175,6 @@ export function cast(scene){
     lead.pose(t,0);past.pose(t,0);
     return side;
   }
-  return {position,poseForReturn,visitor:past.person};
+  return {position,poseForReturn,visitor:past.person,passenger:lead.person};
 }
 

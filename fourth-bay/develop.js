@@ -1,23 +1,27 @@
 import * as T from 'three';
 import {u} from './light.js';
+import {POST_Z} from './hall-parts.js';
 
 // Expose a 4:5 portrait without changing the active viewport or using a webcam.
 export function reversePortrait(renderer,scene,people,player,run,time){
   const w=768,h=960,rt=new T.WebGLRenderTarget(w,h);
-  const frame=renderer.getRenderTarget(), paper=u.view.value;
+  const frame=renderer.getRenderTarget(), paper=u.view.value,echo=u.echo.value;
+  // Put the optical centre exactly at the rear column row. The impossible
+  // camera looks back toward the entrance, down the player's actual sightline.
+  const standing={...player,z:POST_Z[0]+2.17};
   const cam=new T.PerspectiveCamera(34,w/h,.03,150);
   const pixels=new Uint8Array(4*w*h);
   try{
-    const s=people.poseForReturn(player,time);
-    cam.position.set(player.x-.096*s,2.155,player.z-2.17);
-    cam.lookAt(player.x+.12*s,1.96,player.z);
-    u.view.value=1;
+    const s=people.poseForReturn(standing,time);
+    cam.position.set(player.x-.096*s,2.155,POST_Z[0]);
+    cam.lookAt(player.x+.12*s,1.96,standing.z);
+    u.view.value=1;u.echo.value=1;
     renderer.setRenderTarget(rt);
     renderer.render(scene,cam);
     renderer.readRenderTargetPixels(rt,0,0,w,h,pixels);
   } finally {
     renderer.setRenderTarget(frame);rt.dispose();
-    u.view.value=paper;people.position(time,run,player);
+    u.view.value=paper;u.echo.value=echo;people.position(time,run,player);
   }
   const page=document.createElement('canvas');page.width=w;page.height=h;
   const ctx=page.getContext('2d'),img=ctx.createImageData(w,h);

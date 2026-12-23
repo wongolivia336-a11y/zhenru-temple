@@ -4,7 +4,7 @@ import * as T from 'three';
 // have separate depth, materials and world transforms.
 export const u={
   time:{value:0}, plate:{value:null}, view:{value:0}, echo:{value:0},
-  rain:{value:1}, noiseMap:{value:null},
+  home:{value:0}, rain:{value:1}, noiseMap:{value:null},
   mirror:{value:null}, resolution:{value:new T.Vector2(1,1)}
 };
 let state=1964;

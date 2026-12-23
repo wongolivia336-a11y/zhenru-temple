@@ -53,6 +53,11 @@ export function paperCast(scene,texture){
       return;
     }
     if(r.phase==='intro')return;
+    if(r.ending==='together'){
+      coat.place(1,.46,9.83,p.x,p.z,1.21);
+      coat.root.position.y=.015;
+      return;
+    }
     if(!r.paired){
       const second=!r.marked&&p.z<1.36;
       const z=.40-(second?5.1:0);
@@ -64,7 +69,8 @@ export function paperCast(scene,texture){
       other.place(2,r.trapX,r.trapZ,p.x,p.z,1.22);
       coat.place(0,r.trapX+.45,r.trapZ-.38,p.x,p.z,1.05);
     }else if(r.loops>r.atLoop&&!r.closed){
-      other.place(2,4.5,5.22,p.x,p.z,1.37);
+      if(u.view.value<.36)coat.place(1,4.5,5.22,p.x,p.z,1.24);
+      else other.place(2,4.5,5.22,p.x,p.z,1.37);
     }
   }
   function poseForReturn(p){
@@ -74,5 +80,5 @@ export function paperCast(scene,texture){
     coat.place(1,p.x+.37*side,p.z+.318,ex,ez,1.08);
     return side;
   }
-  return {position,poseForReturn,visitor:other.root};
+  return {position,poseForReturn,visitor:other.root,passenger:coat.root,glance(on){coat.place(on?1:0,0,0,0,1,1.25)}};
 }

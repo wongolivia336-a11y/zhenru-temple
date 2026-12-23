@@ -15,7 +15,20 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     const mobileViewport=process.env.PORTRAIT?{width:390,height:844}:{width:866,height:410};
     const page=await browser.newPage({viewport:touch?mobileViewport:{width:1280,height:720},hasTouch:touch,isMobile:touch});
     page.setDefaultTimeout(65000);
+    if(process.env.REDUCE)await page.emulateMedia({reducedMotion:'reduce'});
     const errors=[];
+    if(process.env.DEBUG_FOLD){
+      page.on('pageerror',e=>console.error(e));
+      page.on('console',m=>console.log(m.type(),m.text().slice(0,540)));
+      await page.addInitScript(()=>{let prev;
+        setInterval(()=>{
+          const $=id=>document.getElementById(id);
+          if(!$('objective'))return;
+          let state=[$('chapter').textContent,$('objective').textContent,$('locator').textContent,document.body.className,$('spoken').textContent,$('panel').open].join('/');
+          if(state!==prev){console.log(state);prev=state}
+        },260)
+      });
+    }
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     page.on('requestfailed',r=>errors.push(r.url().slice(0,100)));
@@ -96,6 +109,44 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     await until('#objective','已经重合');
     if(touch||taps)await stop();else await page.keyboard.up(right?'KeyD':'KeyA');
     await act('photo','Enter');
+    const idle=()=>elem('body.fold:not(.turning):not(.transit) #actions').waitFor();
+    async function command(kind,key){
+      await idle();await act(kind,key);await idle();
+    }
+    await until('#chapter','第三间');await idle();await snap('rotate');
+    assert.equal(await elem('#count').textContent(),'02');
+    assert.equal(await elem('#panel').isVisible(),false);
+    await hit('#latest');await until('#tally','底片 02');await hit('#putAway');
+    await command('stride','KeyW');await until('#bookMark','倒廊');
+    await command('right','KeyD');await until('#objective','红线已接');await page.waitForTimeout(550);await snap('first');
+    await command('stride','KeyW');await until('#bookMark','连环');
+    await snap('pair');await command('left','KeyA');
+    await command('stride','KeyW');
+    assert.equal(await elem('#bookMark').textContent(),'连环');
+    await command('lens','KeyF');await until('#locator','远跨');
+    await page.waitForTimeout(650);await snap('inverted');
+    await command('right','KeyD');await snap('side');await command('right','KeyD');
+    await until('#objective','两跨已接');await snap('connected');
+    await command('stride','KeyW');await until('#locator','10.4');await snap('measure');
+    await hit('#help');await hit('#reveal');
+    assert.ok((await elem('#hint').textContent()).includes('2.6'));await hit('#back');
+    await command('knock','KeyE');await until('#spoken','还没');
+    assert.equal(await elem('#count').textContent(),'02');
+    if(process.env.LONG){
+      for(let i=0;i<3;i++)await command('stride','KeyW');
+      await until('#locator','14.3');await command('knock','KeyE');await until('#spoken','背后');
+      await command('stride','KeyW');await until('#locator','10.4');
+      await until('#spoken','柱子');
+    }
+    await command('lens','KeyF');await until('#objective','拼圆');
+    await command('stride','KeyW');await until('#locator','11.7');
+    await page.waitForTimeout(720);await snap('arcs');
+    await command('stride','KeyW');await until('#locator','13.0');
+    await command('stride','KeyW');await until('#locator','14.3');
+    await command('reverse','KeyS');await until('#locator','13.0');await until('#objective','月已圆');await page.waitForTimeout(720);await snap('atWall');
+    assert.equal(await elem('#count').textContent(),'02');
+    await act('knock','KeyE');
+    await page.waitForTimeout(1490);await snap('wall');
     await until('#tally','底片 03');
     await page.waitForTimeout(1550);await snap('third');
     assert.ok((await elem('#tally').textContent()).includes('快门 02'));
@@ -103,14 +154,14 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     assert.equal(new Set(images).size,3);
     await hit('#negative0');assert.equal(await elem('#print').getAttribute('src'),images[0]);
     await hit('#negative2');await hit('#putAway');
-    await walk(-1);await until('#chapter','第四间');await stop();
-    if(taps)await until('#strideTxt','前行');
+    await until('#chapter','第四间');
+    await until('#strideTxt','前行');
     await act('turn','KeyR');await until('#objective','慢慢后退');
-    await page.waitForTimeout(890);await snap('turn');
+    await page.waitForTimeout(380);await snap('snapZoom');await page.waitForTimeout(1200);await snap('turn');
     await elem('#other').waitFor();assert.ok(await elem('#lock').isVisible());
     if(process.env.BREAK_FOCUS&&!taps){
       await walk(1);await elem('#depth.over').waitFor();await stop();
-      await act('lens','KeyF');await until('#objective','举起相机');
+      await act('lens','KeyF');await until('#objective','叩响');
       await act('turn','KeyR');await page.waitForTimeout(940);
       await walk(-1);await page.waitForTimeout(1350);await stop();
       await act('lens','KeyF');await until('#objective','回身');
@@ -127,7 +178,16 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     await snap('caught');
     assert.equal(await elem('#endTitle').textContent(),'换你站在门口');
     assert.ok((await elem('#echoShot').getAttribute('href')).startsWith('data:image/jpeg;base64,'));
-    await hit('#again');await until('#chapter','雨院');
+    await hit('#retry');await elem('#other').waitFor();await act('lens','KeyF');
+    await until('#objective','叩响');await page.waitForTimeout(750);await snap('response');
+    await act('knock','KeyE');await until('#chapter','同行');await page.waitForTimeout(2400);await snap('rain');
+    await elem('#credits').waitFor();await snap('together');
+    assert.equal(await elem('#endTitle').textContent(),'两行脚印');
+    assert.ok((await elem('#stats').textContent()).includes('3 / 3'));
+    assert.ok(await elem('#echoShot').isHidden());
+    await hit('#reenter');await idle();await until('#bookMark','倒廊');
+    assert.equal(await elem('#count').textContent(),'02');
+    await hit('#help');await hit('#restart');await until('#chapter','雨院');
     assert.equal(await elem('#latest').isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log(touch?'Touch':'Desktop',taps?'buttons':arrows?'arrows':'standard',url,'successful');

@@ -244,3 +244,36 @@ dialog button:focus-visible,dialog a:focus-visible,.begin button:focus-visible{o
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+
+/* The photographic corridor has no extra panel. Stage marks sit inside
+   the image, where a projectionist would see the edge of the film. */
+#blade{position:absolute;inset:0;z-index:3;background:linear-gradient(171deg,#0a0908 0 37%,#661609 38%,#b63218 43%,#190906 45%,#050404 47%);pointer-events:none;opacity:0}
+.fold .edge{background:linear-gradient(180deg,#080706e8,transparent 22%,transparent 70%,#090504dc),radial-gradient(ellipse 66% 77% at center,transparent 49%,#09080a76)}
+.fold #status,.fold #options,.fold #actions{text-shadow:0 1px 4px #080808,0 1px 17px #0a0908}
+.fold #reticle{display:none}
+#locator{position:absolute;left:50%;transform:translateX(-50%);top:7.4%;color:#f6e4c6;text-shadow:0 1px 6px #080707,0 2px 12px #080707;letter-spacing:.18em;font:clamp(17px,1.47vw,26px)/1.6 var(--script);pointer-events:none}
+#locator:before,#locator:after{content:"";display:inline-block;background:var(--ivory);height:1px;width:1.08em;vertical-align:middle;opacity:.68;margin:0 .57em}
+.measuring #locator{font:clamp(17px,1.49vw,25px)/1.64 var(--serif);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#locator.over{color:#edb672}
+.fold.turning:not(.transit) #actions{opacity:.61}
+.fold #actions{transition:opacity .17s}
+.fold #safe{inset:16% 10% 19%}
+#credits .links{justify-content:space-between;gap:12px 17px}
+#credits .links :last-child{margin-left:0}
+#credits .links>*{font-size:19px}
+@media(pointer:coarse),(max-width:730px){
+  #locator{top:calc(var(--head) + 94px);white-space:nowrap;font-size:16px}
+  .measuring #locator{font-size:16px}
+  .fold #safe{inset:21% 6.5% 26%}
+}
+@media(max-height:540px){
+  #locator{top:6.9%;font-size:15px}
+  .measuring #locator{font-size:15px}
+  #locator:before,#locator:after{width:.69em}
+}
+
+.punch #lock,.punch #other,.punch #reticle{opacity:0!important}
+#locator,#objective{text-shadow:0 1px 3px #000,0 0 7px #000,0 2px 16px #000b}
+@media(max-height:540px) and (max-width:740px){
+  #story,#story.visible{bottom:calc(var(--foot) + 68px);left:50%;max-width:76vw}
+}
