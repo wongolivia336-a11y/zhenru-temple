@@ -21,7 +21,7 @@ const html=read('index.html')
     packed.add(name);
     return 'data:'+mime[ext]+';base64,'+readFileSync(path(name)).toString('base64');
   });
-if(packed.size!==6||html.includes('src="game.js"')||html.includes('href="ui.css"'))throw Error('Verify the bundle inputs');
+if(packed.size!==7||html.includes('src="game.js"')||html.includes('href="ui.css"'))throw Error('Verify the bundle inputs');
 const dest=process.argv[2]||'第四间_第三张底片.html';
 writeFileSync(dest,html);
 console.log(dest,Buffer.byteLength(html),'bytes');

@@ -77,6 +77,10 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     await page.waitForTimeout(1200);
     await snap('title');
     await hit('#help');await hit('#reveal');assert.ok(await elem('#hint').isVisible());
+    const setting=await elem('#tempo').getAttribute('aria-pressed');
+    if(process.env.REDUCE)assert.equal(setting,'false');
+    await hit('#tempo');assert.notEqual(await elem('#tempo').getAttribute('aria-pressed'),setting);
+    await hit('#tempo');assert.equal(await elem('#tempo').getAttribute('aria-pressed'),setting);
     await hit('#back');
     if(taps){
       await hit('#start');
@@ -87,7 +91,7 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
       await act('lens','KeyF');
       await walk(-1);
     }
-    await until('#chapter','合影');await stop();
+    await page.waitForFunction(()=>['合影','第一间'].includes(document.getElementById('chapter').textContent));await stop();
     await until('#chapter','第一间');await page.waitForTimeout(900);await snap('corridor');
     await act('lens','KeyF');await until('#objective','按下快门');await page.waitForTimeout(800);
     await snap('lens');await act('photo','Enter');
@@ -99,8 +103,9 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     assert.equal(await elem('#count').textContent(),'01');
     const right=(await elem('#correction').textContent()).includes('右');
     if(taps){
-      for(let i=0;i<12&&!(await elem('#objective').textContent()).includes('已经重合');i++){
-        await act(right?'right':'left');await page.waitForTimeout(210);
+      for(let i=0;i<12;i++){
+        if(await elem('#registration.fixed').count()||(await elem('#objective').textContent()).includes('已经重合'))break;
+        await act(right?'right':'left');await page.waitForTimeout(230);
       }
     }else if(touch){
       const b=await elem('#stick').boundingBox();
@@ -109,6 +114,52 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     await until('#objective','已经重合');
     if(touch||taps)await stop();else await page.keyboard.up(right?'KeyD':'KeyA');
     await act('photo','Enter');
+    const desk=async()=>{
+      await until('#chapter','暗房');await elem('body.darkroom #bench:not(.locked)').waitFor();
+    };
+    const waitDesk=async()=>{await page.waitForTimeout(160);await elem('#bench:not(.locked)').waitFor();};
+    // Direct interaction with the projected props on a 390 × 844 viewport.
+    const direct=touch&&process.env.PORTRAIT&&process.env.DIRECT;
+    async function prop(id,key){
+      await waitDesk();
+      if(direct){
+        const at={station2:[196,410],swirl:[190,418],lift:[151,465],peep:[151,465],
+          stack:[195,420],ccw:[187,402],seat:[195,396],tone0:[96,509],
+          tone1:[162,509],tone2:[229,509],tone3:[297,509]}[id];
+        if(at){
+          if(id==='lift'||id==='seat')await page.waitForTimeout(450);
+          await page.touchscreen.tap(...at);return;
+        }
+      }
+      if(taps||touch)await hit('#'+id);else await page.keyboard.press(key);
+    }
+    async function melody(){
+      await waitDesk();
+      const answer=(await elem('#proof').getAttribute('alt')).split('，')[1].split('、');
+      assert.equal(new Set(answer).size,4);
+      return answer.map(name=>['眼','手','月','镜'].indexOf(name));
+    }
+    async function enterSong(seq){
+      for(const n of seq)await prop('tone'+n,'Digit'+(n+1));
+    }
+    await desk();await page.waitForTimeout(720);await snap('room');
+    await hit('#help');await hit('#reveal');assert.match(await elem('#hint').textContent(),/三处/);await hit('#back');
+    await prop('station2','Digit2');await until('#objective','缺了');await prop('toTray','KeyE');
+    await until('#chapter','显影盘');
+    for(let i=0;i<3;i++)await prop('swirl','KeyE');
+    await page.waitForTimeout(790);await snap('coin');await prop('lift','KeyE');
+    await until('#inventory','方孔钱');await page.waitForTimeout(760);await snap('hole');
+    await prop('peep','KeyE');await until('#objective','隔着方孔');await page.waitForTimeout(1350);await snap('peep');
+    await prop('toPlates','KeyD');await until('#chapter','看片架');await waitDesk();await snap('glass');
+    await prop('stack','KeyE');
+    for(let i=0;i<4&&!(await elem('#toLens').isVisible());i++)await prop('ccw','KeyA');
+    await until('#objective','读到针尖');await page.waitForTimeout(725);await snap('aligned');
+    await prop('toLens','KeyE');await prop('seat','KeyE');await until('#inventory','钱已入镜');
+    await page.waitForTimeout(1200);await snap('iris');
+    const song=await melody();
+    await enterSong([0]);await prop('undoTone','Backspace');
+    await enterSong([0,0,0,0]);await until('#objective','卡住');
+    await enterSong(song);
     const idle=()=>elem('body.fold:not(.turning):not(.transit) #actions').waitFor();
     async function command(kind,key){
       await idle();await act(kind,key);await idle();
@@ -183,8 +234,21 @@ if(process.env.SOFTWARE_GL)options.args=['--enable-unsafe-swiftshader','--use-an
     await act('knock','KeyE');await until('#chapter','同行');await page.waitForTimeout(2400);await snap('rain');
     await elem('#credits').waitFor();await snap('together');
     assert.equal(await elem('#endTitle').textContent(),'两行脚印');
-    assert.ok((await elem('#stats').textContent()).includes('3 / 3'));
+    assert.ok((await elem('#stats').textContent()).includes('3 / 4'));
     assert.ok(await elem('#echoShot').isHidden());
+    await hit('#backroom');await until('#chapter','木匣相机');
+    await enterSong([...song].reverse());
+    await idle();
+    await command('right','KeyD');await command('stride','KeyW');
+    await command('left','KeyA');await command('lens','KeyF');
+    await command('right','KeyD');await command('right','KeyD');
+    await command('stride','KeyW');await command('stride','KeyW');await command('stride','KeyW');
+    await idle();await act('knock','KeyE');await elem('#photo').waitFor();await until('#tally','底片 03');
+    await hit('#putAway');await act('turn','KeyR');await until('#objective','慢慢后退');
+    await page.waitForTimeout(1380);
+    await act('lens','KeyF');await until('#objective','叩响');await act('knock','KeyE');
+    await until('#chapter','倒放');await until('#objective','谁在洗');await page.waitForTimeout(2180);await snap('bottom');await elem('#credits').waitFor();await snap('rewound');
+    assert.ok((await elem('#stats').textContent()).includes('4 / 4'));
     await hit('#reenter');await idle();await until('#bookMark','倒廊');
     assert.equal(await elem('#count').textContent(),'02');
     await hit('#help');await hit('#restart');await until('#chapter','雨院');

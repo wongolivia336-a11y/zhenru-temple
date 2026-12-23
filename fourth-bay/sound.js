@@ -48,6 +48,34 @@ export function sound(){
   }
   return {enable,inside,step,knock,pause(v){if(ctx)out.gain.setTargetAtTime(muted?0:v?.15:.64,ctx.currentTime,.095)},
     toggle(){muted=!muted;if(ctx)out.gain.setTargetAtTime(muted?0:.64,ctx.currentTime,.073);return !muted},
+    note(i){
+      const p=[293.66,392,440,587.33][i];
+      ping(p,.088,.58,0,(i-1.5)*.32);ping(p*2.012,.043,.27);
+      ping(2240,.081,.079,.005,0,true);
+    },
+    // Dry clappers and low opera drum alternate with a bent bronze tail.
+    foley(action){
+      if(action==='double'){knock();return}
+      if(action==='stick'||action==='drum'){
+        const n=action==='drum'?79:391;
+        ping(n,.16,.44);ping(n*1.4,.077,.21,.007);ping(n*4.7,.24,.099,.002,0,true);
+        if(n===79)ping(55,.112,.92,.052);
+      }
+      if(action==='metal'){
+        [491,712,1161,1729,2417].forEach((p,i)=>ping(p,.053/(1+i*.41),1.26-i*.19,i*.004,.41));
+        ping(2050,.21,.107,0,.28,true);
+      }
+      if(action==='slide'||action==='swish'){
+        for(let i=0;i<7;i++)ping(520+i*306,.115*(1-i*.086),.149,i*.021,-.87+.29*i,true);
+        if(action==='slide')ping(168,.089,.17,.19,.43);
+      }
+      if(action==='water'){
+        for(let i=0;i<5;i++){
+          ping(430+340*i,.105,.29,i*.057,i*.17-.4,true);
+          ping(211+Math.random()*415,.036,.112,i*.068+.018,.2);
+        }
+      }
+    },
     // Timber under load, a short metallic tail, then a very dry latch.
     bend(dir){
       ping(113,.063,.45,0,-.36*dir);ping(460,.17,.62,0,-.63*dir,true);

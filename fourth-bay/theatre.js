@@ -340,6 +340,13 @@ export function theatre(texture,spans,reduce){
       wall.position.z=-(a+b+c)-lerp(2.51,0,p.reveal);
       eye.fov-=p.reveal*8;eye.updateProjectionMatrix();
     }
+    const track=p.tracking||0,crash=p.snap||0,macro=p.macro||0;
+    if(track||crash||macro){
+      eye.position.x+=(p.part===1?-.63:.72)*track;eye.position.y-=track*.89;
+      eye.rotation.z+=track*.177-crash*.18;eye.rotation.x+=track*.207+macro*.144;
+      eye.rotation.y+=track*(p.part===1?-.147:.165);
+      eye.fov+=track*9-crash*14-macro*(30+7*narrow);eye.updateProjectionMatrix();
+    }
     renderer.render(stage,eye);
   }
   return {draw};

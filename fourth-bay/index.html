@@ -22,6 +22,14 @@
 <div id="shutter"></div>
 <div id="blade" aria-hidden="true"></div>
 <div id="locator" hidden></div>
+<div id="scope" aria-hidden="true"></div>
+<div id="cutaway" aria-hidden="true"></div>
+<section id="bench" hidden aria-label="暗房">
+ <span id="inventory" hidden></span>
+ <div id="sketch" hidden><img id="proof" alt=""></div>
+ <div id="melody" hidden></div>
+ <div id="workbar"><div id="bank" aria-label="铜钮"></div><div id="verbs"></div></div>
+</section>
 <div id="opening">
  <div class="wash"></div>
  <div class="mast">
@@ -76,8 +84,10 @@
    <p><strong>重影</strong>左右拖动，叠合两道月牙。</p>
   </div>
   <p id="foldHelp" hidden><strong>倒廊</strong>左右旋转廊道。举机切换机关。每次前行或退步移动一段，停下后可叩墙。</p>
+  <p id="benchHelp" hidden><strong>暗房</strong>点桌上实物或按 1、2、3 靠近。E 操作，Q 退开。可直接点铜钮，或按 1 到 4。</p>
+  <button id="tempo" type="button" aria-pressed="true">镜头　锣鼓版</button>
   <button class="reveal" id="reveal">求一条线索</button><p id="hint" hidden></p>
-  <p class="fine">大殿取自真如寺《一殿三时》研究模型，未经现场实测。月牙、侧窗、倒廊与人物均为虚构。</p>
+  <p class="fine">大殿取自真如寺《一殿三时》研究模型，未经现场实测。月牙、侧窗、暗房、倒廊和人物均为虚构。</p>
   <div class="links"><button id="back">继续</button><button id="restart">回到雨院</button></div>
  </section>
  <section id="photo" hidden>
@@ -95,8 +105,8 @@
   <p id="lineOne"></p><p id="lineTwo"></p>
   <div class="scale"><span>5.3 m</span><span>5.1 m</span><span>2.6 m</span></div>
   <p class="fine">按研究模型，从前檐到后墙约十三米。再走一次中间的长跨，就错过了只有 2.6 米的后跨。</p>
-  <p class="fine" id="stats"></p>
-  <div class="links"><button id="retry">再选一次</button><button id="reenter">重走倒廊</button><button id="again">回到雨院</button><a id="memory" download="第四间_三张底片.jpg">保存三联照</a></div>
+  <p class="fine" id="stats"></p><p id="fourthHint">暗房里的针，还可以倒着穿。</p>
+  <div class="links"><button id="retry">再选一次</button><button id="reenter">重走倒廊</button><button id="backroom">回到暗房</button><button id="again">回到雨院</button><a id="memory" download="第四间_三张底片.jpg">保存三联照</a></div>
   <a id="echoShot" download="第四间_对面的人.jpg" hidden>保存最后一张照片</a>
  </section>
 </dialog>

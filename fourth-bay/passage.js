@@ -7,7 +7,7 @@ const f=foldRules(POST_Z),number=dm=>(dm/10).toFixed(1);
 const {lerp,clamp,smoothstep}=M;
 // Positions follow the three model spans. Discrete stops in the last bay keep
 // the puzzle solvable with one thumb, without timing a counter at 13.0.
-export function passage(texture,reduce,{audio,lens,setLens,say,cut,develop}){
+export function passage(texture,reduce,{film,audio,lens,setLens,say,cut,develop}){
   let stage,state,motion,drift,joystickReady,queued;
   function open(){
     stage??=theatre(texture,f.spans,reduce);
@@ -95,6 +95,9 @@ export function passage(texture,reduce,{audio,lens,setLens,say,cut,develop}){
     m.elapsed+=dt;
     const t=clamp(m.elapsed/m.duration,0,1);
     const ease=smoothstep(t,0,1);
+    s.tracking=film.full()&&(m.kind==='pair'||m.kind==='measure')?Math.sin(Math.PI*t):0;
+    s.snap=film.full()&&m.kind==='entry'?Math.sin(Math.PI*t):0;
+    s.macro=film.full()&&m.kind==='reveal'?smoothstep(t,.415,.505)*(1-smoothstep(t,.62,.69)):0;
     if(m.kind==='entry'||m.kind==='twist'){
       const kick=reduce?0:Math.sin(Math.PI*t)*(.054*t);
       s.angles=s.rot.map((r,i)=>lerp(m.from[i],r,ease+kick));
@@ -114,7 +117,7 @@ export function passage(texture,reduce,{audio,lens,setLens,say,cut,develop}){
         say('咚。咚。',2,'墙里');
       }
       if(m.beat===1&&t>.68){
-        m.beat++;audio.unknown();cut();
+        m.beat++;audio.unknown();film.cue('latch');
         say('这声快门，谁按的？',1.6,'我');
       }
     }else{
@@ -140,7 +143,7 @@ export function passage(texture,reduce,{audio,lens,setLens,say,cut,develop}){
       audio.loop();
     }
     if(m.kind==='repeat'){
-      s.measure=0;cut();audio.bend(-1);
+      s.measure=0;cut();film.cue('ring');audio.bend(-1);
       say('又回到这根柱子了。最后一跨很短。',4.3);
     }
     if(m.kind==='reveal')develop();

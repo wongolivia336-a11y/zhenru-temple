@@ -7,11 +7,16 @@ import {paperCast} from './paper-cast.js';
 import {brushwork} from './ink.js';
 import {reversePortrait,printStrip} from './develop.js';
 import {sound} from './sound.js';
+import {rushes} from './rushes.js';
+import {room} from './room.js';
 import {passage} from './passage.js';
 
 brushwork();
 const id=k=>document.getElementById(k), body=document.body, canvas=id('scene'),panel=id('panel');
 const keys=new Set(),stick={x:0,y:0},audio=sound(),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const film=rushes(audio,reduce);
+let dark;
+const insideRoom=()=>run.phase==='room';
 const {clamp,lerp,smoothstep}=T.MathUtils;
 const player={x:0,z:32,yaw:0,pitch:.119}, run={phase:'opening',walkIn:0,loops:0};
 const target=new T.Vector3(),xy=new T.Vector3();
@@ -44,7 +49,7 @@ function wash(intensity=.89,duration=330){
     {duration:reduce?135:duration,easing:'ease-out'});
 }
 function cut(){
-  if(reduce){wash(.73,180);return}
+  if(!film.full()){wash(.73,180);return}
   const blade=id('blade');
   blade.getAnimations().forEach(a=>a.cancel());
   blade.animate([
@@ -74,14 +79,16 @@ async function init(){
   canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();problem('Context lost')});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   const loader=new T.TextureLoader();
-  const [plate,portraits]=await Promise.all([
+  const [plate,portraits,inserts]=await Promise.all([
     loader.loadAsync('assets/court.webp'),
-    loader.loadAsync('assets/raincoat.png').catch(()=>null)
+    loader.loadAsync('assets/raincoat.png').catch(()=>null),
+    loader.loadAsync('assets/inserts.webp')
   ]);
   scene=new T.Scene();camera=new T.PerspectiveCamera(35,innerWidth/innerHeight,.036,150);
   camera.rotation.order='YXZ';
   hall=structure(scene,software);people=portraits?paperCast(scene,portraits):cast(scene);
-  fold=passage(portraits,reduce,{audio,lens:()=>lens,setLens,say,cut,develop:unexpected});
+  dark=room(inserts,film,audio,say,(reverse)=>{run.inverted=reverse;intoFold()});
+  fold=passage(portraits,reduce,{film,audio,lens:()=>lens,setLens,say,cut,develop:unexpected});
   air=environment(scene,camera,renderer,plate,software);weatherFX=weather(scene);
   resize();addEventListener('resize',resize);
   if(!document.documentElement.requestFullscreen)id('full').hidden=true;
@@ -99,7 +106,8 @@ function setLens(on){
 function start(automatic=false){
   if(!hall||body.classList.contains('loading'))return;
   if(panel.open)panel.close();
-  run.resumeRoute=''; stop();
+  run.resumeRoute=''; stop();film.stop();dark.close();run.inverted=false;run.printed=false;canvas.style.cursor='';
+  body.classList.remove('punch','transit');
   document.body.classList.remove('fold','turning','measuring');
   id('locator').hidden=true;
   id('blade').getAnimations().forEach(a=>a.cancel());
@@ -123,15 +131,15 @@ function intro(){
   Object.assign(run,{phase:'intro',stageTime:time,oldX:player.x,oldZ:player.z,
     oldYaw:player.yaw,oldPitch:player.pitch,walkIn:0});
   stop();returnMove=null;focus=false;
-  setLens(false);
-  say('我在右边。你过来一点。',3.2);
+  setLens(false);film.stop();
+  say('我在右边。你过来一点。',3.2);tasks();
 }
 function enter(){
   run.phase='corridor';run.walkIn=1;
   route='';id('latest').hidden=true;latest='';run.stageTime=time;
   Object.assign(player,{x:4.35,z:5.32,yaw:.084,pitch:.04});
   hall.setFold(true,true);stop();audio.click();wash(.81,300);
-  say('殿深十三米。拍下这道月牙。',4.8);
+  say('殿深十三米。拍下这道月牙。',4.8);tasks();
 }
 function turn(){
   if(!playing())return;
@@ -157,7 +165,7 @@ function stride(){
   route='forward';focus=false;
 }
 function act(kind){
-  if(!playing())return;
+  if(!playing()||insideRoom())return;
   if(folding()){fold.act(kind);tasks();return}
   if(kind==='knock'&&answerable()){together();return}
   if(kind==='stride'){stride();return}
@@ -167,7 +175,7 @@ function act(kind){
   if(kind==='lens'){
     setLens(!lens);audio.frame(lens);if(route==='back')route='';
     if(run.duelAt>=0)run.duelAt=0;
-    if(answerable()){audio.knock();say('咚。咚。',3.2,'墙里')}
+    if(answerable()){audio.knock();film.cue('reply');say('咚。咚。',3.2,'墙里')}
   }
   if(kind==='photo'){
     if(!lens){setLens(true);audio.frame(true);return;}
@@ -210,7 +218,7 @@ function shot(){
   }
   run.shots++;
   if(run.paired&&run.duel){
-    run.echoPrint=src;run.ending='caught';run.settle=time;run.phase='end';
+    film.cue('silver');run.echoPrint=src;run.ending='caught';run.settle=time;run.phase='end';
     run.trapX=player.x;run.trapZ=player.z;cut();audio.latch();
     Object.assign(player,{x:4.5,z:5.42,pitch:0,yaw:Math.atan2(4.5-run.trapX,5.42-run.trapZ)});
     stop();focus=false;returnMove=null;audio.loop();
@@ -225,10 +233,23 @@ function shot(){
   }else if(run.aligning&&run.matched){
     run.aligning=false;run.paired=true;run.atLoop=run.loops;
     run.counterStand={...player};
-    run.waiting=true;run.developAt=time+.91;stop();body.classList.remove('matching');
+    run.waiting=true;run.developAt=time+1.18;film.cue('blind');stop();body.classList.remove('matching');
     addFrame(src,progress().toFixed(1)+' m','第二张。前进了 5.1 米，木疤还在原来的地方。',markX);
     say('别按了。说好了只拍两张。',2.2);
   }
+}
+function intoRoom(resume=false){
+  stop();focus=false;shutter=false;returnMove=null;
+  if(resume){
+    closePanel();reel.splice(2);selected=1;latest=reel[1].src;id('thumb').src=latest;put('count','02');
+    Object.assign(player,run.counterStand);
+    Object.assign(run,{loops:run.atLoop,shots:2,closed:false,ending:null,distance:0,turnHint:false});
+  }
+  setLens(false);u.view.value=u.home.value=0;
+  run.phase='room';run.waiting=false;run.revealed=false;run.duel=false;
+  id('lock').hidden=true;id('locator').hidden=true;
+  body.classList.remove('matching','duel','exposed','punch','fold','turning','measuring','transit');
+  hall.setFold(true,true);film.stop();dark.init(reel,resume);canvas.focus({preventScroll:true});
 }
 function intoFold(){
   stop();focus=false;shutter=false;returnMove=null;
@@ -247,7 +268,7 @@ function unexpected(){
   run.loops=run.atLoop+1;run.sinceLoop=0;run.duelAt=-9;
   Object.assign(player,{x:3.94,z:-1.42,yaw:.054,pitch:.01});
   setLens(true);u.view.value=1;focus=false;shake=0;
-  show('photo');
+  film.stop();show('photo');
   say('记住刚才那两声。回头。',4.6);
 }
 function replayFold(){
@@ -258,7 +279,9 @@ function replayFold(){
   hall.setFold(true,true);intoFold();
 }
 function together(){
-  run.phase='end';run.ending='together';run.settle=time;run.vacant=false;run.stepped=0;
+  film.cue(run.inverted?'back':'hand');
+  if(run.inverted)dark.lastPrint(reel[2]);
+  run.phase='end';run.ending='together';run.printed=false;run.settle=time;run.vacant=false;run.stepped=0;
   stop();returnMove=null;focus=false;shake=0;setLens(false);cut();audio.knock();audio.latch();
   hall.setFold(false,false);Object.assign(player,{x:0,z:19.8,pitch:.136,yaw:0});
   say('是我。',2.1,'阿禾');
@@ -287,7 +310,7 @@ function slide(amount){
   player.x=clamp(player.x+amount,3.57,6.03);
   if(Math.abs(player.x-g.x)<.062||(prev-g.x)*(player.x-g.x)<=0){
     player.x=g.x;run.matched=true;audio.match();
-    say('重合了。再拍一次。',2.5);
+    say('重合了。再拍一次。',2.5);tasks();
   }
 }
 function syncFilm(){
@@ -370,13 +393,15 @@ function arrive(){
 }
 function finish(){
   const caught=run.ending==='caught',both=run.ending==='together';
-  put('outcome',both?'结局  03　·　同行':caught?'结局  02　·　留影':'结局  01　·　脱身');
-  put('endTitle',both?'两行脚印':caught?'换你站在门口':'墙外有人');
-  put('lineOne',both?'“这次听见了。走吧。”':caught?'“阿禾，照片洗出来了吗？”':'“你说你靠着墙？”');
-  put('lineTwo',both?'雨把石阶上的两行脚印一点点洗掉了。':caught?'她没有回答。下一张照片里，你站在了门口。':'“可我这边，明明还有一条走廊。”');
+  const beyond=both&&run.inverted;
+  put('outcome',beyond?'结局  04　·　倒放':both?'结局  03　·　同行':caught?'结局  02　·　留影':'结局  01　·　脱身');
+  put('endTitle',beyond?'钱还在她手上':both?'两行脚印':caught?'换你站在门口':'墙外有人');
+  put('lineOne',beyond?'“刚才，是你在相片外面敲门吗？”':both?'“这次听见了。走吧。”':caught?'“阿禾，照片洗出来了吗？”':'“你说你靠着墙？”');
+  put('lineTwo',beyond?'她把钱系回手腕。我在水底敲了两下，听见楼上有人打开水龙头。':both?'雨把石阶上的两行脚印一点点洗掉了。':caught?'她没有回答。下一张照片里，你站在了门口。':'“可我这边，明明还有一条走廊。”');
   const [misses,loops]=fold.counts();
-  endings.add(run.ending);
-  put('stats','叩墙 '+(misses+1)+' 次　·　绕行 '+loops+' 次　·　已见结局 '+endings.size+' / 3');
+  endings.add(beyond?'reverse':run.ending);
+  put('fourthHint',endings.has('reverse')?'试试从方孔钱穿向针尖，再回应她。':run.inverted?'你已把线倒穿。面对相机放下镜头，回叩。':'暗房里的针还可以倒着穿。记得回叩。');
+  put('stats','叩墙 '+(misses+1)+' 次　·　绕行 '+loops+' 次　·　已见结局 '+endings.size+' / 4');
   put('retry','再选一次');
   id('memory').href=negative;
   if(reel.length===3&&reel.every(p=>p.image.naturalWidth))id('memory').href=printStrip(reel);
@@ -454,10 +479,13 @@ function walk(){
       if(z1<6.92)x=clamp(x,-.664,.664);else z=6.92;
     }
     if(z<9.7&&Math.abs(x)>2.06&&!run.said){say('从正中的石阶上来。',3.3);run.said=true;}
-    if(z<20.3&&!run.glance){run.glance=true;audio.drip();}
+    if(z<20.3&&!run.glance){
+      run.glance=true;audio.drip();
+      if(route==='gate'&&!lens&&Math.abs(x)<2.4)film.cue('gate');
+    }
     if(z<12.7&&!run.vacant){run.vacant=true;wash(.82,175);audio.click();}
     if(z<16.9&&!run.near){
-      run.near=time;audio.knock(.25);say('要是走散了，敲两下。我就知道是你。',3.36);
+      run.near=time;if(film.full()&&!lens)film.cue('promise');else audio.knock(.25);say('要是走散了，敲两下。我就知道是你。',3.36);
     }
     player.x=x;player.z=z;
     if(z<5.86){intro();return}
@@ -495,8 +523,13 @@ function walk(){
 }
 
 function update(){
+  film.tick(dt);
+  if(insideRoom()){
+    dark.tick(dt);if(time>spokenUntil)id('story').classList.remove('visible');
+    return;
+  }
   if(run.waiting){
-    if(time>=run.developAt)intoFold();
+    if(time>=run.developAt)intoRoom();
     return;
   }
   if(folding()){
@@ -514,7 +547,7 @@ function update(){
       if(f>=1){
         focus=a.aim;returnMove=null;
         if(a.aim&&lens&&run.duelAt<0){
-          run.duelAt=time;audio.sting();
+          run.duelAt=time;audio.sting();film.cue('duel');
           say('别动。他也在看你。',2.8);
         }
       }
@@ -525,7 +558,7 @@ function update(){
     player.yaw=lerp(run.oldYaw,-.88,smoothstep(f,0,.22));
     player.yaw=lerp(player.yaw,.084,smoothstep(f,.31,1));
     player.pitch=lerp(run.oldPitch,.04,smoothstep(f,0,.4));
-    if(f>.31&&!run.introTick){audio.click();run.introTick=1;}
+    if(f>.31&&!run.introTick){audio.click();film.cue('threshold');run.introTick=1;}
     if(f>.67&&run.introTick===1){audio.click();run.introTick=2;}
     if(f>=1){enter();run.introTick=0}
   }else if(run.phase==='end'){
@@ -534,13 +567,17 @@ function update(){
       const pan=reduce?1:smoothstep(elapsed,0,3.7);
       player.z=lerp(19.8,16.93,pan);player.pitch=lerp(.136,-.053,pan);
       u.home.value=pan;
-      if(elapsed>.68+run.stepped*.61&&run.stepped<6){
+      if(run.inverted&&elapsed>2.06&&!run.printed){
+        run.printed=true;audio.foley('water');audio.unknown();
+        say('我看见你了。在水底下。',3.4);
+      }
+      if(!run.printed&&elapsed>.68+run.stepped*.61&&run.stepped<6){
         audio.pair(run.stepped%2?1:-1);run.stepped++;
       }
     }else if(run.ending!=='caught'){
       player.yaw=run.angle+run.toWall*f;player.pitch=lerp(run.fromPitch,-.21,f);
     }
-    if(elapsed>(run.ending==='together'?4.45:2.8))finish();
+    if(elapsed>(run.ending==='together'?run.inverted?5.18:4.45:2.8))finish();
   }
   if(time>spokenUntil)id('story').classList.remove('visible');
   if(time>drip){drip=time+.29+Math.random()*1.28;audio.drip();}
@@ -566,6 +603,7 @@ function foldTasks(){
   }
 }
 function tasks(){
+  if(insideRoom())return;
   if(folding()){foldTasks();return}
   put('goLeft','左移');put('goRight','右移');put('knockTxt','回叩');
 
@@ -600,8 +638,8 @@ function tasks(){
 
   }
   if(run.phase==='end'){
-    stage=run.ending==='together'?'同行':run.ending==='caught'?'留影':'第三跨';
-    task=run.ending==='together'?'雨还在下。':run.ending==='caught'?'现在，你站在门口。':'到墙了。';
+    stage=run.ending==='together'?(run.inverted?'倒放':'同行'):run.ending==='caught'?'留影':'第三跨';
+    task=run.ending==='together'?(run.inverted&&run.printed?'谁在洗这张照片？':'雨还在下。'):run.ending==='caught'?'现在，你站在门口。':'到墙了。';
   }
 
   const part=stage.split(' · ');
@@ -633,11 +671,22 @@ function render(draw){
   const indoors=inHall(),opening=run.phase==='opening',p=player;
   const v=u.view.value=lerp(u.view.value,+lens,Math.min(1,(reduce?120:11)*dt));
   u.time.value=time;u.echo.value=indoors?1:0;
-  if(folding()){
+  if(run.phase==='end'&&run.ending==='together'&&run.inverted&&run.printed){
     tasks();
     if(!draw||panel.open)return;
+    if(scheduled)driver.deleteSync(scheduled);
+    dark.replay(renderer,camera.aspect,dt,time,time-run.settle-2.06);
+    scheduled=driver.fenceSync(driver.SYNC_GPU_COMMANDS_COMPLETE,0);driver.flush();return;
+  }
+  if(folding()||insideRoom()){
+    tasks();
+    if(panel.open)return;
+    if(!draw){
+      if(insideRoom())dark.draw(null,camera.aspect,dt,time);
+      return;
+    }
     if(scheduled){driver.deleteSync(scheduled);scheduled=null}
-    fold.draw(renderer,camera.aspect,time,v);
+    if(insideRoom())dark.draw(renderer,camera.aspect,dt,time);else fold.draw(renderer,camera.aspect,time,v);
     scheduled=driver.fenceSync(driver.SYNC_GPU_COMMANDS_COMPLETE,0);driver.flush();
     return;
   }
@@ -651,7 +700,7 @@ function render(draw){
   const fov=lerp(indoors?65+14*tall:68+11*tall,Math.min(85,startFov),far);
   const bob=shake*(indoors||run.phase==='court'?1:.1)*(1-.72*v);
   camera.fov=fov-v*lerp(11,3,far);
-  if(run.ending==='caught'&&!reduce)camera.fov-=21*smoothstep(time-run.settle,.15,.42);
+  if(run.ending==='caught'&&film.full())camera.fov-=21*smoothstep(time-run.settle,.15,.42);
   if(focus||returnMove?.aim){
     // Fit both the live photographer and the near post when turning around.
     const halfAngle=Math.abs(backYaw(p.x,p.z)-Math.PI+Math.atan2(p.x-3.2,1.04-p.z));
@@ -662,8 +711,8 @@ function render(draw){
   // A whip zoom lands on the opposite lens, not the centre of the screen.
   // It never moves the physical player or the input hit test.
   const elapsed=time-(run.duelAt??-9);
-  const zoom=(!reduce&&run.duelAt>0&&encounter()&&lens&&focus&&!route&&elapsed<1.12)?
-    smoothstep(elapsed,0,.145)*(1-smoothstep(elapsed,.58,1.12)):0;
+  const zoom=(film.full()&&run.duelAt>0&&encounter()&&lens&&focus&&!route&&elapsed<1.12)?
+    smoothstep(elapsed,0,.145)*(1-smoothstep(elapsed,.91,1.12)):0;
   if(zoom>0)camera.fov=lerp(camera.fov,13.8+17*tall,zoom);
   // Compose the hall beside the vertical inscription, then recenter on foot.
   const offset=camera.aspect>=1.04?openingShift*.132:0;
@@ -682,6 +731,11 @@ function render(draw){
     camera.rotation.y=p.yaw+turn*zoom;
     camera.rotation.x=lerp(camera.rotation.x,-.037,zoom);
   }
+  if(run.phase==='court'&&!lens&&route==='gate')film.compose(camera);
+  if(run.phase==='intro'){
+    if(run.introTick)hall.marks.visible=true;
+    film.compose(camera);
+  }
   camera.updateMatrixWorld();
   hall.roof.visible=p.z>6.52;
   people.position(time,run,player);
@@ -689,7 +743,8 @@ function render(draw){
   aimInFrame();syncFilm();
   // Keep motion on the display clock even if the GPU is still working.
   // Never submit an unbounded queue of expensive reflection passes.
-  if((!draw&&!shutter)||panel.open)return;
+  if(panel.open)return;
+  if(!draw&&!shutter){tasks();return}
   if(scheduled){driver.deleteSync(scheduled);scheduled=null;}
   if((!indoors||Math.cos(p.yaw)<-.22)&&(draws%(opening?6:(software?3:1))===0||shutter))air.reflect();
   renderer.render(scene,camera);draws++;
@@ -711,7 +766,7 @@ function frame(now){
   render(draw);
 }
 function stop(){
-  route='';keys.clear();stick.x=stick.y=0;stickID=null;drag=null;
+  dark?.cancel();route='';keys.clear();stick.x=stick.y=0;stickID=null;drag=null;
   id('stick').firstElementChild.style.transform='';
 }
 function show(which){
@@ -721,11 +776,11 @@ function show(which){
   panel.classList.toggle('lab',which==='photo');
   if(which==='photo')selectPhoto(selected);
   if(which==='guide'){
-    id('foldHelp').hidden=!folding();
+    id('foldHelp').hidden=!folding();id('benchHelp').hidden=!insideRoom();
     id('hint').hidden=true;id('reveal').hidden=false;
-    put('helpStage',folding()?'倒廊':inHall()?'迷廊':'雨院');
+    put('helpStage',insideRoom()?'暗房':folding()?'倒廊':inHall()?'迷廊':'雨院');
     put('back',run.phase==='opening'?'返回':'继续');
-    put('hint',folding()?fold.view().guide:!inHall()?'朝正门走。脚下水声消失后，从中间的石阶和开着的门进入大殿。':
+    put('hint',insideRoom()?dark.guide():folding()?fold.view().guide:!inHall()?'朝正门走。脚下水声消失后，从中间的石阶和开着的门进入大殿。':
     !run.marked?'举机沿着窗向前找月牙。看到金框就可以按快门。错过了可以在下一圈重试。':
     !run.paired?'沿着窗往前走 5.1 米。等第一张照片叠在镜头上，按 A 或 D，或左右拖动，让两道月牙合拢后再拍。':
     run.waiting?'先听听木头转动的声音。':
@@ -734,6 +789,7 @@ function show(which){
   panel.showModal();
 }
 for(let i=0;i<3;i++)id('negative'+i).onclick=()=>{selectPhoto(i);audio.click()};
+id('backroom').onclick=()=>intoRoom(true);
 id('retry').onclick=retry;id('reenter').onclick=replayFold;
 function closePanel(){
   if(panel.open)panel.close();
@@ -781,6 +837,10 @@ addEventListener('keydown',e=>{
   if(!playing())return;
   if(e.code==='Space'&&route){route='';return}
   const code=directions[e.code]||e.code;
+  if(insideRoom()){
+    if(code==='KeyP'&&latest)show('photo');else dark.key(code);
+    return;
+  }
   if(folding()){
     if(code==='KeyP'&&latest){show('photo');return}
     const move={KeyW:'stride',KeyS:'reverse',KeyD:'right',KeyA:'left',KeyE:'knock',KeyF:'lens',Space:'lens',Enter:'knock'}[code];
@@ -812,12 +872,14 @@ canvas.onpointerdown=e=>{
   }
   if(!playing())return;
   canvas.focus({preventScroll:true});
+  if(insideRoom()){canvas.setPointerCapture(e.pointerId);dark.down(e);return}
   if(e.button===2){act('lens');return;}
   if(folding())fold.release();
   canvas.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,len:0};
 };
 canvas.onpointermove=e=>{
+  if(insideRoom()){dark.move(e);return}
   if(!drag||e.pointerId!==drag.id){
     const gate=run.phase==='opening'||run.phase==='court'&&!lens;
     canvas.style.cursor=gate&&camera&&atDoor(e.clientX,e.clientY)?'pointer':'';
@@ -828,6 +890,7 @@ canvas.onpointermove=e=>{
   if(drag.len>3)look(dx,dy);
 };
 canvas.onpointerup=e=>{
+  if(insideRoom()){dark.release(e);return}
   if(!drag||e.pointerId!==drag.id)return;
   if(folding()){fold.release();drag=null;return}
   if(drag.len<6&&lens)act('photo');
@@ -837,7 +900,7 @@ canvas.onpointerup=e=>{
   }
   drag=null;
 };
-canvas.onpointercancel=()=>{drag=null};
+canvas.onpointercancel=()=>{drag=null;dark?.cancel()};
 const joystick=id('stick');
 function moveStick(e){
   if(e.pointerId!==stickID)return;
