@@ -3,14 +3,19 @@ import {structure,BAY} from './structure.js';
 import {u} from './light.js';
 import {environment,weather} from './court.js';
 import {cast} from './actors.js';
+import {paperCast} from './paper-cast.js';
+import {brushwork} from './ink.js';
 import {reversePortrait,printStrip} from './develop.js';
 import {sound} from './sound.js';
 
+brushwork();
 const id=k=>document.getElementById(k), body=document.body, canvas=id('scene'),panel=id('panel');
 const keys=new Set(),stick={x:0,y:0},audio=sound(),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const {clamp,lerp,smoothstep}=T.MathUtils;
 const player={x:0,z:32,yaw:0,pitch:.119}, run={phase:'opening',walkIn:0,loops:0};
 const target=new T.Vector3(),xy=new T.Vector3();
+let route='',panFromTitle=true;
+const directions={ArrowUp:'KeyW',ArrowDown:'KeyS',ArrowLeft:'KeyA',ArrowRight:'KeyD'};
 let camera,scene,renderer,hall,people,air,weatherFX;
 let time=0,dt=0,prev=0,drip=0,shake=0,foot=1,step=0;
 let raw=0,shutter=false,focus=false,returnMove=null,lens=false;
@@ -52,29 +57,34 @@ async function init(){
   if(software)resolution=.86;
   canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();problem('Context lost')});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
-  const reading=new T.TextureLoader().loadAsync('assets/court.webp');
+  const loader=new T.TextureLoader();
+  const [plate,portraits]=await Promise.all([
+    loader.loadAsync('assets/court.webp'),
+    loader.loadAsync('assets/raincoat.png').catch(()=>null)
+  ]);
   scene=new T.Scene();camera=new T.PerspectiveCamera(35,innerWidth/innerHeight,.036,150);
   camera.rotation.order='YXZ';
-  hall=structure(scene,software);people=cast(scene);
-  air=environment(scene,camera,renderer,await reading,software);weatherFX=weather(scene);
+  hall=structure(scene,software);people=portraits?paperCast(scene,portraits):cast(scene);
+  air=environment(scene,camera,renderer,plate,software);weatherFX=weather(scene);
   resize();addEventListener('resize',resize);
   if(!document.documentElement.requestFullscreen)id('full').hidden=true;
   render(true);
-  id('start').disabled=false;put('startTxt','走进雨院');
+  id('start').disabled=id('wander').disabled=false;put('startTxt','走进大殿');
   body.classList.remove('loading');renderer.setAnimationLoop(frame);
 }
 function setLens(on){
   lens=on;body.classList.toggle('finder',lens);
-  put('camLabel',lens?'放下相机':'举起相机');
+
   put('pick',lens?'放下':'举机');
   id('lensbtn').setAttribute('aria-pressed',String(on));
-  if(!lens){focus=false;run.distance=0;id('lock').hidden=true;}
+  if(!lens){focus=false;run.distance=0;shutter=false;id('lock').hidden=true;}
 }
-function start(){
+function start(automatic=false){
   if(!hall||body.classList.contains('loading'))return;
   if(panel.open)panel.close();
-  stop();
-  Object.assign(run,{phase:'court',walkIn:0,loops:0,shots:0,closed:false,marked:false,
+  run.resumeRoute=''; stop();
+  panFromTitle=run.phase==='opening';
+  Object.assign(run,{glance:false,vacant:false,phase:'court',walkIn:0,loops:0,shots:0,closed:false,marked:false,
     sinceLoop:50,distance:0,settle:0,said:false,turnHint:false,introTick:0,lastShotAt:-3,
     stageTime:time,near:0,aligning:false,paired:false,matched:false,waiting:false,duel:false,atLoop:0,ending:null,guide:null,revealed:false});
   Object.assign(player,{x:0,z:32,yaw:0,pitch:.119});
@@ -85,19 +95,23 @@ function start(){
   id('panel').classList.remove('lab');id('count').hidden=true;
   id('latest').hidden=true;markReady=false;body.classList.remove('title');
   audio.enable();audio.inside(0);audio.pause(false);
-  put('moveLabel','移动');put('dragLabel','拖动环视');canvas.focus({preventScroll:true});say('进来吧。咱们还没拍过一张合照。',5.2);
+  if(automatic)route='gate';
+  canvas.focus({preventScroll:true});say('进来吧。咱们还没拍过一张合照。',4.7);
+  tasks();
 }
 function intro(){
   Object.assign(run,{phase:'intro',stageTime:time,oldX:player.x,oldZ:player.z,
     oldYaw:player.yaw,oldPitch:player.pitch,walkIn:0});
   stop();returnMove=null;focus=false;
+  setLens(false);
   say('我在右边。你过来一点。',3.2);
 }
 function enter(){
-  run.phase='corridor';run.walkIn=1;run.stageTime=time;
+  run.phase='corridor';run.walkIn=1;
+  route='';id('latest').hidden=true;latest='';run.stageTime=time;
   Object.assign(player,{x:4.35,z:5.32,yaw:.084,pitch:.04});
   hall.setFold(true,true);stop();audio.click();wash(.81,300);
-  say('这座殿只有十三米深。先拍下这道月牙。',4.8);
+  say('殿深十三米。拍下这道月牙。',4.8);
 }
 function turn(){
   if(!playing())return;
@@ -109,12 +123,29 @@ function turn(){
   returnMove={yaw:player.yaw,shift:d,tilt:player.pitch,t:0,aim};
   focus=false;
 }
+// Walking buttons follow only the current stretch. Each puzzle interrupts
+// travel. The player chooses the exposure, registers it and makes the final choice.
+function facingBack(){
+  return run.paired&&run.loops>run.atLoop&&lens&&(focus||Math.cos(player.yaw)<-.04&&projectedMark());
+}
+function stride(){
+  if(route){route='';return}
+  if(run.aligning||returnMove)return;
+  stop();
+  if(!inHall()){route='gate';return}
+  if(facingBack()){route='back';return}
+  route='forward';focus=false;
+}
 function act(kind){
   if(!playing())return;
-  if(kind==='lens'){setLens(!lens);audio.frame(lens);}
+  if(kind==='stride'){stride();return}
+  if(kind==='left'||kind==='right'){
+    if(run.aligning)slide((kind==='left'?-1:1)*.115);return
+  }
+  if(kind==='lens'){setLens(!lens);audio.frame(lens);if(route==='back')route='';}
   if(kind==='photo'){
     if(!lens){setLens(true);audio.frame(true);return;}
-    if(time-run.lastShotAt>.43&&!returnMove){
+    if(time-run.lastShotAt>.43&&!returnMove&&!shutter){
       if(inHall()&&run.paired&&!run.duel){say('别再按了。我听到你身后也有快门声。',2.5);return}
       if(inHall()&&run.marked&&!run.paired&&!run.matched){
         say(run.aligning?'先把两道月牙合成一道。':'往前走一跨，看看它还在不在。',2.7);return
@@ -125,7 +156,7 @@ function act(kind){
       shutter=true;
     }
   }
-  if(kind==='turn')turn();
+  if(kind==='turn'){route='';turn()}
 }
 
 const progress=()=>6.5-player.z+run.loops*BAY;
@@ -145,7 +176,7 @@ function addFrame(src,tag,caption,center){
   put('count','0'+reel.length);
 }
 function shot(){
-  shutter=false;run.lastShotAt=time;audio.flash();wash(.99,245);
+  route='';shutter=false;run.lastShotAt=time;audio.flash();wash(.99,245);
   const src=canvas.toDataURL('image/jpeg',.94);
   if(!inHall()){
     latest=src;id('thumb').src=latest;id('latest').hidden=false;
@@ -164,7 +195,7 @@ function shot(){
     run.guide={x:player.x,yaw:player.yaw,pitch:player.pitch,depth:progress(),mx:markX,my:markY,aspect:camera.aspect};
     id('overlay').src=negative;
     addFrame(src,progress().toFixed(1)+' m','第一张。她站在左手边的柱子后面。',markX);
-    say('再往前走一跨。你看，木疤也跟过来了。',3.9);
+    say('往前走一跨。木疤也会跟过来。',3.9);
   }else if(run.aligning&&run.matched){
     run.aligning=false;run.paired=true;run.atLoop=run.loops;
     run.waiting=true;run.developAt=time+1.32;stop();body.classList.remove('matching');
@@ -184,10 +215,16 @@ function register(){
   player.z=6.5+run.loops*BAY-g.depth-BAY;
   player.yaw=g.yaw;player.pitch=g.pitch;
   returnMove=null;focus=false;
-  if(Math.abs(g.x-player.x)<.34)player.x=clamp(g.x+(g.x>4.4?-.49:.49),3.57,6.03);
+  // Shift toward the column first on narrow screens. This keeps both the
+  // old and the live crescent inside the finder without solving the puzzle.
+  const offset=camera.aspect<.70?.39:.45;
+  const sign=g.x>=3.57+offset?-1:1;
+  const delta=player.x-g.x;
+  if(Math.abs(delta)<.3||Math.abs(delta)>.48||camera.aspect<.70&&delta>0&&sign<0)
+    player.x=clamp(g.x+sign*offset,3.57,6.03);
   run.origin=player.x;run.matchSince=time;shake=0;
   stop();audio.click();
-  say('两道月牙，试试把它们合起来。',3.4);
+  say('把两道月牙合成一道。',3.4);
 }
 function slide(amount){
   if(!lens||run.matched)return;
@@ -306,6 +343,7 @@ function projectedMark(){
 }
 function look(dx,dy){
   if(!playing()||(!dx&&!dy))return;
+  route='';
   if(run.aligning){slide(dx*2/innerWidth);return}
   focus=false;returnMove=null;
   const k=(lens?.76:1)*Math.min(.0072,3.55/innerHeight);
@@ -321,12 +359,36 @@ function walk(){
     return;
   }
   const x1=player.x,z1=player.z;
-  const speed=(inHall()?(lens?1.85:2.56):(lens?2.1:3.35))*(keys.has('ShiftLeft')?1.35:1);
+  const steer=(target,rate)=>{
+    const d=Math.atan2(Math.sin(target-player.yaw),Math.cos(target-player.yaw));
+    player.yaw+=d*Math.min(1,dt*rate);
+  };
+  if(route==='gate'){
+    move=1;
+    steer(0,6);
+    player.pitch=lerp(player.pitch,.119-.14*smoothstep(19-z1,0,12),Math.min(1,dt*6));
+  }else if(route==='forward'){
+    move=1;steer(run.paired?.046:.084,7);player.pitch=lerp(player.pitch,.04,Math.min(1,dt*7));
+    if(run.paired&&run.loops>run.atLoop&&z1< -1.97){route='';move=0}
+  }else if(route==='back'){
+    if(!lens){route='';return}
+    move=-1;focus=true;
+  }
+  const speed=(inHall()?(lens?1.85:2.56):(route==='gate'?(z1>12?4.42:3.22):lens?2.1:3.35))*(keys.has('ShiftLeft')?1.35:1);
   const s=speed*dt/Math.max(1,Math.hypot(move,strafe));
-  let dir=focus?Math.PI:player.yaw;
+  let dir=focus?Math.PI:route==='gate'?0:player.yaw;
   let x=x1+s*(-Math.sin(dir)*move+Math.cos(dir)*strafe);
   let z=z1+s*(-Math.cos(dir)*move-Math.sin(dir)*strafe);
   if(!inHall()){
+    if(route==='gate'){
+      // Reach the axis in the courtyard, then climb between the stone cheeks.
+      const side=Math.min(Math.abs(x1),s*1.2);
+      x=x1-Math.sign(x1)*side;
+      z=z1-s*(Math.abs(x1)>1.6?.36:1);
+      if(Math.abs(x)>.33)z=Math.max(z,Math.min(z1,10.2));
+    }else if(move>.4&&Math.abs(strafe)<.16&&Math.abs(x)<2.08&&z<10.1&&Math.cos(player.yaw)>.92){
+      x-=Math.sign(x)*Math.min(Math.abs(x),s*.88);
+    }
     x=clamp(x,-10.9,10.9);z=clamp(z,5.38,34.4);
     if(Math.abs(x)>2.06&&z<9.4){
       if(z1<9.41)x=clamp(x,-2.059,2.059);else z=9.41;
@@ -335,7 +397,9 @@ function walk(){
       if(z1<6.92)x=clamp(x,-.664,.664);else z=6.92;
     }
     if(z<9.7&&Math.abs(x)>2.06&&!run.said){say('从正中的石阶上来。',3.3);run.said=true;}
-    if(z<14&&!run.near){run.near=time;say('门开着，别淋雨了。',3.1)}
+    if(z<20.3&&!run.glance){run.glance=true;audio.drip();}
+    if(z<12.7&&!run.vacant){run.vacant=true;wash(.82,175);audio.click();}
+    if(z<15.9&&!run.near){run.near=time;say('门开着，别淋雨了。',2.7)}
     player.x=x;player.z=z;
     if(z<5.86){intro();return}
   }else{
@@ -354,6 +418,7 @@ function walk(){
     }
     player.x=x;player.z=z;
     if(!run.closed&&z< -5.04)loop();
+    if(route==='forward'&&!run.marked&&((markReady&&lens&&Math.cos(player.yaw)>.55)||(!lens&&run.loops>0&&player.z<-.4)))route='';
     if(run.closed&&z<=-5.74){arrive();return;}
     hall.setFold(true,!run.closed);
     if(run.marked&&!run.paired&&progress()-run.guide.depth>=BAY-.001){register();return}
@@ -372,9 +437,7 @@ function walk(){
 function update(){
   if(run.waiting&&time>=run.developAt){unexpected();return}
   if(run.phase==='court'||run.phase==='corridor'){
-    const spin=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
-    const pitch=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
-    if(spin||pitch)look(spin*dt*innerHeight*.411,pitch*dt*innerHeight*.324);
+
     if(returnMove){
       let a=returnMove;a.t+=dt;
       let f=smoothstep(a.t,0,reduce?.025:.54);
@@ -402,40 +465,62 @@ function update(){
   if(run.phase!=='opening')audio.inside(smoothstep(11-player.z,0,4.6));
 }
 function tasks(){
-  let stage='雨院', task='穿过雨幕，从正门入殿';
+  let stage='雨院', task=route==='gate'?'正走向殿门，可随时停步':'点正门，或按住 W / ↑ 前行';
+  if(run.phase==='court'&&!route&&matchMedia('(pointer:coarse),(max-width:730px)').matches)
+    task='点「前行」，或向上推摇杆';
+  if(lens&&run.phase==='court')task='这里可以试拍，进殿后换一卷底片';
   if(run.phase==='intro'){stage='合影';task='跟上阿禾';}
   id('depth').hidden=run.phase!=='corridor';
   if(run.phase==='corridor'){
     const depth=6.5-player.z+(run.closed?0:run.loops*BAY);
     put('depth','进深  '+depth.toFixed(1)+' / 13.0 m');
     id('depth').classList.toggle('over',depth>13);
-    stage='第一间 · 取样';
+    stage='第一间 · 月痕';
     if(!run.marked){
       task=!lens?'举起相机，找柱上的月牙':markReady&&Math.cos(player.yaw)>.4?'月牙入镜，按下快门':'沿窗向前，让月牙进入取景框';
     }else if(!run.paired){
-      stage='第二间 · 重影';
+      stage='第二间 · 叠影';
       const d=clamp(run.guide.depth+BAY-progress(),0,BAY);
       task=run.aligning?(!lens?'举起相机，对照第一张底片':run.matched?'已经重合，按下快门':'左右平移，叠合两道月牙'):(Math.cos(player.yaw)<0?'回身，继续沿窗直走':'沿窗直走，再走 '+d.toFixed(1)+' m');
     }else if(run.waiting){
-      stage='第二间 · 重影';task='正在显影……';
+      stage='第二间 · 叠影';task='正在显影……';
     }else{
-      stage=run.loops<=run.atLoop?'第三间 · 多出来的人':'第四间 · 回望';
+      stage=run.loops<=run.atLoop?'第三间 · 反照':'第四间 · 回望';
       if(!lens)task='举起相机，别丢掉月牙';
       else if(run.loops<=run.atLoop)task=Math.cos(player.yaw)<0?'回身，继续往前走':'沿窗往前走，听快门声';
       else if(!run.closed&&(focus||Math.cos(player.yaw)<-.04&&projectedMark()))task='保持月牙入镜，慢慢后退';
       else task='回身，看住刚才的月牙柱';
       if(run.closed)task='再退一点……';
     }
-    put('camLabel',lens?'放下相机':'举起相机');
-    put('moveLabel',run.aligning?'平移底片':'移动');
-    put('dragLabel',run.aligning?'拖动对齐':'拖动环视');
+
+
   }
   if(run.phase==='end'){
     stage=run.ending==='caught'?'留影':'第三跨';
     task=run.ending==='caught'?'现在，你站在门口。':'到墙了。';
   }
 
-  put('chapter',stage);put('objective',task);
+  const part=stage.split(' · ');
+  put('bookMark',part[1]||(run.phase==='end'?'终':'序'));
+  put('chapter',part[0]);put('objective',task);
+  const slideMode=run.aligning&&lens&&!run.matched;
+  const retreat=inHall()&&facingBack();
+  const choice=route?'stride':!inHall()?(lens?'photo':'stride'):!lens?'lens':
+    !run.marked?(markReady?'photo':'stride'):run.aligning?
+    (run.matched?'photo':(player.x<run.guide.x?'right':'left')):
+    run.paired&&run.loops>run.atLoop&&!retreat?'turn':'stride';
+  for(const b of id('actions').children){
+    const k=b.dataset.act;
+    if(k==='left'||k==='right')b.hidden=!slideMode;
+    if(k==='photo')b.hidden=!lens;
+    if(k==='turn'||k==='stride')b.hidden=run.aligning;
+    b.classList.toggle('lead',k===choice&&!run.waiting);
+  }
+  const transit=run.phase==='intro'||run.phase==='end'||!!run.waiting;
+  body.classList.toggle('transit',transit);
+  body.classList.toggle('walking',!!route);
+  put('strideTxt',route?'停步':retreat?'后退':'前行');
+  put('strideKey',route?'空格':retreat?'S':'W');
 }
 function render(draw){
   const indoors=inHall(),opening=run.phase==='opening',p=player;
@@ -445,7 +530,9 @@ function render(draw){
   if(p.z<7.3)floor+=.112*(1.-smoothstep(.06,.35,Math.abs(p.z-6.46)));
   const far=opening?1:smoothstep(p.z,9,32);
   const tall=Math.max(0,Math.min(1,1.6-camera.aspect));
-  const startFov=2*Math.atan(Math.tan(32*Math.PI/360)*Math.max(1,1.37/camera.aspect))*180/Math.PI;
+  const openingShift=opening?1:panFromTitle&&run.phase==='court'?1-smoothstep(time-run.stageTime,0,reduce?.02:1.05):0;
+  const axis=camera.aspect>=1.04?lerp(1.37,1.94,openingShift):1.37;
+  const startFov=2*Math.atan(Math.tan(32*Math.PI/360)*Math.max(1,axis/camera.aspect))*180/Math.PI;
   const fov=lerp(indoors?65+14*tall:68+11*tall,Math.min(85,startFov),far);
   const bob=shake*(indoors||run.phase==='court'?1:.1)*(1-.72*v);
   camera.fov=fov-v*lerp(11,3,far);
@@ -456,6 +543,10 @@ function render(draw){
     const k=focus?1:smoothstep(returnMove.t,0,reduce?.025:.54);
     camera.fov=lerp(camera.fov,Math.max(camera.fov,fit),k);
   }
+  // Compose the hall beside the vertical inscription, then recenter on foot.
+  const offset=camera.aspect>=1.04?openingShift*.132:0;
+  if(offset>0)camera.setViewOffset(innerWidth,innerHeight,-innerWidth*offset,0,innerWidth,innerHeight);
+  else if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
   const height=1.61+floor+.019*bob*Math.sin(raw*8.46);
   camera.position.set(p.x+.011*bob*Math.cos(raw*4.23),height,p.z);
@@ -491,11 +582,11 @@ function frame(now){
   render(draw);
 }
 function stop(){
-  keys.clear();stick.x=stick.y=0;stickID=null;drag=null;
+  route='';keys.clear();stick.x=stick.y=0;stickID=null;drag=null;
   id('stick').firstElementChild.style.transform='';
 }
 function show(which){
-  stop();audio.pause(true);
+  run.resumeRoute=route;stop();audio.pause(true);
   for(const k of ['photo','guide','credits'])id(k).hidden=which!==k;
   id('close').hidden=which==='credits';
   panel.classList.toggle('lab',which==='photo');
@@ -508,13 +599,17 @@ function show(which){
     !run.marked?'举机沿着窗向前找月牙。看到金框就可以按快门。错过了可以在下一圈重试。':
     !run.paired?'沿着窗往前走 5.1 米。等第一张照片叠在镜头上，按 A 或 D，或左右拖动，让两道月牙合拢后再拍。':
     run.loops<=run.atLoop?'沿着窗继续走，直到快门自己响起来。':
-    '按 R 回身。让月牙留在取景框里，按住 S 或下拉摇杆退到墙边。也可以试试对着那个人按快门。');
+    '回身后让月牙留在取景框里，点「后退」一直退到墙边。也可以试试对着那个人按快门。');
   }
   panel.showModal();
 }
 for(let i=0;i<3;i++)id('negative'+i).onclick=()=>{selectPhoto(i);audio.click()};
 id('retry').onclick=retry;
-function closePanel(){if(panel.open)panel.close();audio.pause(false);prev=0;canvas.focus({preventScroll:true})}
+function closePanel(){
+  if(panel.open)panel.close();
+  if(run.resumeRoute&&playing())route=run.resumeRoute;
+  run.resumeRoute='';audio.pause(false);prev=0;canvas.focus({preventScroll:true})
+}
 panel.addEventListener('cancel',e=>{e.preventDefault();if(run.phase!=='end')closePanel()});
 for(const k of ['close','back','putAway'])id(k).onclick=closePanel;
 id('reveal').onclick=()=>{id('reveal').hidden=true;id('hint').hidden=false};
@@ -523,10 +618,13 @@ id('volume').onclick=()=>{
   const a=audio.toggle();
   id('volume').setAttribute('aria-pressed',String(a));
   id('volume').setAttribute('aria-label',a?'关闭声音':'打开声音');
+  canvas.focus({preventScroll:true});
 };
+document.addEventListener('fullscreenchange',()=>put('full',document.fullscreenElement?'还原':'全屏'));
 id('full').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch{say('当前窗口不支持全屏。',2,'')}};
 id('latest').onclick=()=>show('photo');
-for(const k of ['start','again','restart'])id(k).onclick=start;
+id('start').onclick=()=>start(true);
+for(const k of ['wander','again','restart'])id(k).onclick=()=>start(false);
 for(const b of document.querySelectorAll('[data-act]'))b.onclick=()=>{act(b.dataset.act);canvas.focus({preventScroll:true})};
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -545,21 +643,36 @@ addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.code==='KeyH'||e.code==='Escape'){if(run.phase!=='end')show('guide');return}
   if(run.phase==='opening'){
-    if(['KeyW','Enter','Space'].includes(e.code)){start();if(e.code!=='KeyW')return;}
+    if(body.classList.contains('loading'))return;
+    if(['Enter','Space'].includes(e.code)){start(true);return}
+    if(['KeyW','ArrowUp'].includes(e.code))start(false);
     else return;
   }
   if(!playing())return;
-  keys.add(e.code);
+  if(e.code==='Space'&&route){route='';return}
+  const code=directions[e.code]||e.code;
+  if(['KeyW','KeyA','KeyS','KeyD'].includes(code))route='';
+  keys.add(code);
   if(e.code==='KeyP'&&latest){show('photo');return}
   if(e.code==='KeyF'||e.code==='Space')act('lens');
   if(e.code==='KeyR')act('turn');
   if(e.code==='Enter')act('photo');
 });
-addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('keyup',e=>keys.delete(directions[e.code]||e.code));
 addEventListener('blur',stop);
 document.addEventListener('visibilitychange',()=>{stop();prev=0;audio.pause(document.hidden||panel.open)});
 canvas.oncontextmenu=e=>e.preventDefault();
+function atDoor(x,y){
+  target.set(.04,2.27,6.42).project(camera);
+  if(target.z<0||target.z>1)return false;
+  const half=Math.max(46,Math.min(.33*innerWidth,innerHeight*1.9/Math.max(2,player.z-6.42)));
+  return Math.abs((target.x*.5+.5)*innerWidth-x)<half&&Math.abs((.5-.5*target.y)*innerHeight-y)<half*1.54;
+}
 canvas.onpointerdown=e=>{
+  if(run.phase==='opening'&&!body.classList.contains('loading')&&e.button===0){
+    if(atDoor(e.clientX,e.clientY))start(true);
+    return
+  }
   if(!playing())return;
   canvas.focus({preventScroll:true});
   if(e.button===2){act('lens');return;}
@@ -567,7 +680,11 @@ canvas.onpointerdown=e=>{
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,len:0};
 };
 canvas.onpointermove=e=>{
-  if(!drag||e.pointerId!==drag.id)return;
+  if(!drag||e.pointerId!==drag.id){
+    const gate=run.phase==='opening'||run.phase==='court'&&!lens;
+    canvas.style.cursor=gate&&camera&&atDoor(e.clientX,e.clientY)?'pointer':'';
+    return;
+  }
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   drag.x=e.clientX;drag.y=e.clientY;drag.len+=Math.abs(dx)+Math.abs(dy);
   if(drag.len>3)look(dx,dy);
@@ -575,6 +692,10 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
   if(!drag||e.pointerId!==drag.id)return;
   if(drag.len<6&&lens)act('photo');
+  else if(drag.len<6&&run.phase==='court'){
+    if(atDoor(e.clientX,e.clientY))route='gate';
+    else if(route)route='';
+  }
   drag=null;
 };
 canvas.onpointercancel=()=>{drag=null};
@@ -587,7 +708,7 @@ function moveStick(e){
   if(Math.abs(stick.x)<.17)stick.x=0;
   joystick.firstElementChild.style.transform='translate('+x*k+'px,'+y*k+'px)';
 }
-joystick.onpointerdown=e=>{joystick.setPointerCapture(e.pointerId);stickID=e.pointerId;moveStick(e)};
+joystick.onpointerdown=e=>{route='';joystick.setPointerCapture(e.pointerId);stickID=e.pointerId;moveStick(e)};
 joystick.onpointermove=moveStick;
 joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{
   if(stickID===e.pointerId){stickID=null;stick.x=stick.y=0;joystick.firstElementChild.style.transform=''}
